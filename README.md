@@ -16,6 +16,16 @@ Actions или пушем тега `v*`. Нужны секреты репози�
 - `TDESKTOP_API_ID`
 - `TDESKTOP_API_HASH`
 
+## Подключение к серверу RushGram
+
+`overlay/patch_server.py` правит `Telegram/SourceFiles/mtproto/mtproto_dc_options.cpp`:
+
+- адреса DC 1–5 → `31.77.156.11:2398` (self-hosted сервер RushGram);
+- публичный RSA-ключ сервера берётся из `http://31.77.156.11:2398/owpengram/server-info`
+  на момент сборки — это тот же ключ, которым сервер отвечает клиентам.
+
+Хост и порт задаются при запуске workflow (`server_host`, `server_port`).
+
 ## Что меняется в коде
 
 `overlay/rebrand.sh` подменяет `AppName`/`AppFile`/`AppId`, ресурсы окна

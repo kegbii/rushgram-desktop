@@ -1,7 +1,11 @@
 name: Build RushGram (Windows x64)
 
-# Собирает RushGram из исходников Telegram Desktop (GPL-3.0), накладывая
-# перекраску из overlay/. Запуск вручную или по тегу.
+# Собирает RushGram из исходников Telegram Desktop (GPL-3.0):
+#   1. клонирует upstream,
+#   2. накладывает перекраску (overlay/rebrand.sh),
+#   3. переключает DC-адреса и RSA-ключ на self-hosted сервер RushGram
+#      (overlay/patch_server.py, читает /owpengram/server-info),
+#   4. собирает Release и пакует portable zip.
 on:
   workflow_dispatch:
     inputs:
@@ -9,6 +13,14 @@ on:
         description: 'Ветка/тег upstream tdesktop'
         required: false
         default: 'v7.5.3'
+      server_host:
+        description: 'IP self-hosted сервера RushGram'
+        required: false
+        default: '31.77.156.11'
+      server_port:
+        description: 'Порт MTProto'
+        required: false
+        default: '2398'
   push:
     tags:
       - 'v*'
@@ -16,6 +28,8 @@ on:
 env:
   UPSTREAM: https://github.com/telegramdesktop/tdesktop.git
   UPSTREAM_REF: ${{ github.event.inputs.ref || 'v7.5.3' }}
+  SERVER_HOST: ${{ github.event.inputs.server_host || '31.77.156.11' }}
+  SERVER_PORT: ${{ github.event.inputs.server_port || '2398' }}
 
 jobs:
   windows:
@@ -30,7 +44,7 @@ jobs:
       - name: Clone upstream with submodules
         shell: bash
         run: |
-          # BuildPath = workspace; tdesktop лежит в нём подпапкой,
+          # BuildPath = workspace; tdesktop лежит подпапкой,
           # рядом prepare/win.bat создаст ThirdParty и Libraries.
           git clone --depth 1 --branch "$UPSTREAM_REF" --recurse-submodules --shallow-submodules "$UPSTREAM" tdesktop
           cd tdesktop && git log -1 --oneline
@@ -41,8 +55,41 @@ jobs:
           chmod +x overlay/rebrand.sh
           ./overlay/rebrand.sh tdesktop
 
+      - name: Point client at RushGram server
+        shell: bash
+        run: |
+          python overlay/patch_server.py "$SERVER_HOST" "$SERVER_PORT" tdesktop
+          grep -A7 'kBuiltInDcs\[\] = {' tdesktop/Telegram/SourceFiles/mtproto/mtproto_dc_options.cpp
+
+      - name: Read SDK version
+        shell: bash
+        run: |
+          SDK="$(grep "SDK version" tdesktop/docs/building-win.md | sed -r 's/.*\*\*(.*)\*\* SDK version.*/\1/')"
+          echo "SDK=$SDK" >> $GITHUB_ENV
+
+      # prepare/win.bat требует Native Tools Command Prompt: без установленных
+      # переменных Platform/INCLUDE он падает на первом же шаге.
+      - name: Native Tools Command Prompt
+        uses: Eden-CI/msvc-dev-cmd@master
+        with:
+          arch: x64
+          sdk: ${{ env.SDK }}
+          toolset: 14.44
+
+      - name: ThirdParty and Libraries cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ThirdParty
+            Libraries
+          key: ${{ runner.os }}-${{ env.UPSTREAM_REF }}-libs-v1
+          restore-keys: |
+            ${{ runner.os }}-libs-
+
       - name: Prepare third-party libraries
         shell: cmd
+        env:
+          CARGO_INCREMENTAL: 0
         run: |
           git config --global --add safe.directory "%GITHUB_WORKSPACE%/tdesktop"
           python -m pip install --upgrade pip
@@ -71,7 +118,6 @@ jobs:
           $exe = Get-ChildItem -Path "$env:GITHUB_WORKSPACE\tdesktop\out" -Recurse -Filter RushGram.exe |
                  Select-Object -First 1
           if (-not $exe) {
-            Write-Host "RushGram.exe не найден, ищу Telegram.exe"
             $exe = Get-ChildItem -Path "$env:GITHUB_WORKSPACE\tdesktop\out" -Recurse -Filter Telegram.exe |
                    Select-Object -First 1
           }
