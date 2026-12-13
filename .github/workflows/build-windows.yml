@@ -82,7 +82,7 @@ jobs:
           path: |
             ThirdParty
             Libraries
-          key: ${{ runner.os }}-${{ env.UPSTREAM_REF }}-libs-v1
+          key: ${{ runner.os }}-${{ env.UPSTREAM_REF }}-libs-v2
           restore-keys: |
             ${{ runner.os }}-libs-
 
@@ -95,7 +95,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install jinja2
           cd /d "%GITHUB_WORKSPACE%"
-          tdesktop\Telegram\build\prepare\win.bat skip-release silent
+          tdesktop\Telegram\build\prepare\win.bat silent
 
       - name: Configure
         shell: cmd
