@@ -34,7 +34,7 @@ env:
 jobs:
   windows:
     name: Windows x64 Release
-    runs-on: windows-latest
+    runs-on: windows-2022
     timeout-minutes: 350
 
     steps:
@@ -76,9 +76,10 @@ jobs:
           sdk: ${{ env.SDK }}
           toolset: 14.44
 
-      # windows-latest приходит без ATL/MFC: breakpad (Libraries\win64\breakpad)
-      # собирается с /I ...\VC\atlmfc\include и падает на atlbase.h / atlcomcli.h.
-      # Ставим компонент в тот же инстанс VS, что выбрал msvc-dev-cmd.
+      # breakpad (Libraries\win64\breakpad) компилирует dia_util.cc/omap.cc с
+      # <atlbase.h> / <atlcomcli.h>, а образ windows-latest приходит без ATL.
+      # Ставим компонент ATL в тот же инстанс VS, что выбрал msvc-dev-cmd;
+      # если установщик не смог -- ищем ATL в других инстансах и копируем.
       - name: Ensure ATL headers
         shell: pwsh
         run: |
@@ -86,17 +87,35 @@ jobs:
           $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           if (-not $vsPath) { throw 'Visual Studio instance not found' }
           Write-Host "VS: $vsPath"
-          if (Test-Path (Join-Path $vsPath 'VC\ATLMFC\include\atlbase.h')) { Write-Host 'ATL already present'; exit 0 }
-          Write-Host 'ATL missing -- installing Microsoft.VisualStudio.Component.VC.ATLMFC'
+          $atl = Join-Path $vsPath 'VC\ATLMFC\include\atlbase.h'
+          if (Test-Path $atl) { Write-Host 'ATL already present'; exit 0 }
+
           $installer = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vs_installer.exe'
-          $p = Start-Process -FilePath $installer -Wait -PassThru -ArgumentList @(
-            'modify', '--installPath', "`"$vsPath`"",
-            '--add', 'Microsoft.VisualStudio.Component.VC.ATLMFC',
-            '--quiet', '--norestart', '--nocache'
-          )
-          Write-Host "installer exit: $($p.ExitCode)"
-          if (-not (Test-Path (Join-Path $vsPath 'VC\ATLMFC\include\atlbase.h'))) { throw 'ATL install did not produce atlbase.h' }
-          Write-Host 'ATL installed'
+          Write-Host 'Installing Microsoft.VisualStudio.Component.VC.ATLMFC'
+          # Start-Process склеивает -ArgumentList через пробел без кавычек:
+          # путь с пробелами надо квотировать самому, иначе установщик
+          # молча выходит с кодом 0 и ничего не ставит.
+          $log = Join-Path $env:RUNNER_TEMP 'vs_install.log'
+          $args = @('modify','--installPath',"`"$vsPath`"",'--add','Microsoft.VisualStudio.Component.VC.ATLMFC','--quiet','--norestart','--nocache','--log',"`"$log`"")
+          $proc = Start-Process -FilePath $installer -Wait -PassThru -ArgumentList $args
+          Write-Host "installer exit: $($proc.ExitCode)"
+          if (Test-Path $atl) { Write-Host 'ATL installed'; exit 0 }
+
+          Write-Host 'ATL still missing -- looking for it in other VS instances'
+          $found = Get-ChildItem -Path (Join-Path ${env:ProgramFiles} 'Microsoft Visual Studio') -Recurse -Filter atlbase.h -ErrorAction SilentlyContinue |
+                   Select-Object -First 1
+          if ($found) {
+            $src = Split-Path (Split-Path $found.FullName -Parent) -Parent   # ...\VC\ATLMFC
+            Write-Host "Found ATL at $src -- copying to $vsPath\VC\ATLMFC"
+            Copy-Item -Path $src -Destination (Join-Path $vsPath 'VC\ATLMFC') -Recurse -Force
+          }
+          if (-not (Test-Path $atl)) {
+            Write-Host '--- VS layout ---'
+            Get-ChildItem (Join-Path $vsPath 'VC') -Directory | Select-Object -ExpandProperty Name
+            if (Test-Path $log) { Write-Host '--- installer log tail ---'; Get-Content $log -Tail 60 }
+            throw 'ATL headers unavailable: breakpad cannot be built'
+          }
+          Write-Host 'ATL ready'
 
       - name: ThirdParty and Libraries cache
         uses: actions/cache@v4
