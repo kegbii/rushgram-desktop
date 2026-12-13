@@ -1,0 +1,103 @@
+name: Build RushGram (Windows x64)
+
+# Собирает RushGram из исходников Telegram Desktop (GPL-3.0), накладывая
+# перекраску из overlay/. Запуск вручную или по тегу.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Ветка/тег upstream tdesktop'
+        required: false
+        default: 'v7.5.3'
+  push:
+    tags:
+      - 'v*'
+
+env:
+  UPSTREAM: https://github.com/telegramdesktop/tdesktop.git
+  UPSTREAM_REF: ${{ github.event.inputs.ref || 'v7.5.3' }}
+
+jobs:
+  windows:
+    name: Windows x64 Release
+    runs-on: windows-latest
+    timeout-minutes: 350
+
+    steps:
+      - name: Checkout overlay
+        uses: actions/checkout@v4
+
+      - name: Clone upstream with submodules
+        shell: bash
+        run: |
+          # BuildPath = workspace; tdesktop лежит в нём подпапкой,
+          # рядом prepare/win.bat создаст ThirdParty и Libraries.
+          git clone --depth 1 --branch "$UPSTREAM_REF" --recurse-submodules --shallow-submodules "$UPSTREAM" tdesktop
+          cd tdesktop && git log -1 --oneline
+
+      - name: Apply RushGram rebranding
+        shell: bash
+        run: |
+          chmod +x overlay/rebrand.sh
+          ./overlay/rebrand.sh tdesktop
+
+      - name: Prepare third-party libraries
+        shell: cmd
+        run: |
+          git config --global --add safe.directory "%GITHUB_WORKSPACE%/tdesktop"
+          python -m pip install --upgrade pip
+          python -m pip install jinja2
+          cd /d "%GITHUB_WORKSPACE%"
+          tdesktop\Telegram\build\prepare\win.bat skip-release silent
+
+      - name: Configure
+        shell: cmd
+        working-directory: ${{ github.workspace }}\tdesktop\Telegram
+        env:
+          TDESKTOP_API_ID: ${{ secrets.TDESKTOP_API_ID }}
+          TDESKTOP_API_HASH: ${{ secrets.TDESKTOP_API_HASH }}
+        run: |
+          configure.bat x64 -D TDESKTOP_API_ID=%TDESKTOP_API_ID% -D TDESKTOP_API_HASH=%TDESKTOP_API_HASH% -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON
+
+      - name: Build Release
+        shell: cmd
+        working-directory: ${{ github.workspace }}\tdesktop
+        run: |
+          cmake --build out --config Release --parallel
+
+      - name: Pack portable build
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path "$env:GITHUB_WORKSPACE\tdesktop\out" -Recurse -Filter RushGram.exe |
+                 Select-Object -First 1
+          if (-not $exe) {
+            Write-Host "RushGram.exe не найден, ищу Telegram.exe"
+            $exe = Get-ChildItem -Path "$env:GITHUB_WORKSPACE\tdesktop\out" -Recurse -Filter Telegram.exe |
+                   Select-Object -First 1
+          }
+          if (-not $exe) { throw "exe not found" }
+          Write-Host "Found: $($exe.FullName)"
+
+          $dist = "$env:GITHUB_WORKSPACE\dist"
+          $pkg  = "$env:GITHUB_WORKSPACE\pkg"
+          New-Item -ItemType Directory -Force -Path $dist, $pkg | Out-Null
+          Copy-Item "$($exe.DirectoryName)\*" $pkg -Recurse -Force
+          Copy-Item $exe.FullName "$dist\RushGram.exe" -Force
+          Compress-Archive -Path "$pkg\*" -DestinationPath "$dist\RushGram-Portable-x64.zip" -CompressionLevel Optimal
+          Get-ChildItem $dist | Format-Table Name, Length
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: rushgram-windows-x64
+          path: dist/
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/RushGram-Portable-x64.zip
+            dist/RushGram.exe
