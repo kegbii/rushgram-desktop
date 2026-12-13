@@ -76,6 +76,28 @@ jobs:
           sdk: ${{ env.SDK }}
           toolset: 14.44
 
+      # windows-latest приходит без ATL/MFC: breakpad (Libraries\win64\breakpad)
+      # собирается с /I ...\VC\atlmfc\include и падает на atlbase.h / atlcomcli.h.
+      # Ставим компонент в тот же инстанс VS, что выбрал msvc-dev-cmd.
+      - name: Ensure ATL headers
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vsPath) { throw 'Visual Studio instance not found' }
+          Write-Host "VS: $vsPath"
+          if (Test-Path (Join-Path $vsPath 'VC\ATLMFC\include\atlbase.h')) { Write-Host 'ATL already present'; exit 0 }
+          Write-Host 'ATL missing -- installing Microsoft.VisualStudio.Component.VC.ATLMFC'
+          $installer = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vs_installer.exe'
+          $p = Start-Process -FilePath $installer -Wait -PassThru -ArgumentList @(
+            'modify', '--installPath', "`"$vsPath`"",
+            '--add', 'Microsoft.VisualStudio.Component.VC.ATLMFC',
+            '--quiet', '--norestart', '--nocache'
+          )
+          Write-Host "installer exit: $($p.ExitCode)"
+          if (-not (Test-Path (Join-Path $vsPath 'VC\ATLMFC\include\atlbase.h'))) { throw 'ATL install did not produce atlbase.h' }
+          Write-Host 'ATL installed'
+
       - name: ThirdParty and Libraries cache
         uses: actions/cache@v4
         with:
