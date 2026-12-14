@@ -117,13 +117,13 @@ jobs:
           }
           Write-Host 'ATL ready'
 
-      - name: ThirdParty and Libraries cache
-        uses: actions/cache@v4
+      - name: Restore ThirdParty and Libraries cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             ThirdParty
             Libraries
-          key: ${{ runner.os }}-${{ env.UPSTREAM_REF }}-libs-v2
+          key: ${{ runner.os }}-${{ env.UPSTREAM_REF }}-libs-v3
           restore-keys: |
             ${{ runner.os }}-libs-
 
@@ -150,8 +150,13 @@ jobs:
       - name: Build Release
         shell: cmd
         working-directory: ${{ github.workspace }}\tdesktop
+        env:
+          # Раннер windows-2022: 4 vCPU / 16 ГБ, но памяти на компиляцию
+          # Telegram тяжело хватает — cl.exe падал с C1060 (out of heap space)
+          # при параллельной сборке. Два потока: медленнее, зато без OOM.
+          CL: /Zm1000
         run: |
-          cmake --build out --config Release --parallel
+          cmake --build out --config Release --parallel 2
 
       - name: Pack portable build
         shell: pwsh
@@ -188,3 +193,14 @@ jobs:
           files: |
             dist/RushGram-Portable-x64.zip
             dist/RushGram.exe
+
+      # Кэш библиотек сохраняем ДАЖЕ если сборка упала: подготовка занимает
+      # около двух часов, и без этого каждый перезапуск начинается с нуля.
+      - name: Save ThirdParty and Libraries cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ThirdParty
+            Libraries
+          key: ${{ runner.os }}-${{ env.UPSTREAM_REF }}-libs-v3
