@@ -138,6 +138,16 @@ jobs:
           cd /d "%GITHUB_WORKSPACE%"
           tdesktop\Telegram\build\prepare\win.bat silent
 
+      # Каталог сборки кэшируем: если компиляция упадёт, следующий прогон
+      # продолжит с уже собранных объектов, а не с нуля.
+      - name: Restore build directory cache
+        uses: actions/cache/restore@v4
+        with:
+          path: tdesktop/out
+          key: ${{ runner.os }}-${{ env.UPSTREAM_REF }}-out-v1
+          restore-keys: |
+            ${{ runner.os }}-${{ env.UPSTREAM_REF }}-out-
+
       - name: Configure
         shell: cmd
         working-directory: ${{ github.workspace }}\tdesktop\Telegram
@@ -150,13 +160,10 @@ jobs:
       - name: Build Release
         shell: cmd
         working-directory: ${{ github.workspace }}\tdesktop
-        env:
-          # Раннер windows-2022: 4 vCPU / 16 ГБ, но памяти на компиляцию
-          # Telegram тяжело хватает — cl.exe падал с C1060 (out of heap space)
-          # при параллельной сборке. Два потока: медленнее, зато без OOM.
-          CL: /Zm1000
         run: |
-          cmake --build out --config Release --parallel 2
+          # Раннер: 2 ядра / 16 ГБ. При -parallel 2 и /Zm1000 cl.exe всё равно
+          # падает (C1060/C1076 — heap limit). Один поток: долго, зато собирается.
+          cmake --build out --config Release --parallel 1
 
       - name: Pack portable build
         shell: pwsh
@@ -204,3 +211,10 @@ jobs:
             ThirdParty
             Libraries
           key: ${{ runner.os }}-${{ env.UPSTREAM_REF }}-libs-v3
+
+      - name: Save build directory cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: tdesktop/out
+          key: ${{ runner.os }}-${{ env.UPSTREAM_REF }}-out-v1
