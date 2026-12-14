@@ -160,10 +160,14 @@ jobs:
       - name: Build Release
         shell: cmd
         working-directory: ${{ github.workspace }}\tdesktop
+        env:
+          MSBUILDDISABLENODEREUSE: 1
         run: |
-          # Раннер: 2 ядра / 16 ГБ. При -parallel 2 и /Zm1000 cl.exe всё равно
-          # падает (C1060/C1076 — heap limit). Один поток: долго, зато собирается.
-          cmake --build out --config Release --parallel 1
+          # Генератор VS включает /MP на все ядра, поэтому -parallel 1 не помогал:
+          # внутри проекта всё равно компилировалось параллельно и cl.exe умирал
+          # с C3859/C1076 (PCH: unable to commit memory). CL_MPCount=1 реально
+          # оставляет один компилятор за раз.
+          cmake --build out --config Release -- /m:1 /p:CL_MPCount=1
 
       - name: Pack portable build
         shell: pwsh
