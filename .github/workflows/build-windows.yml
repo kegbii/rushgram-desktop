@@ -144,7 +144,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: tdesktop/out
-          key: ${{ runner.os }}-${{ env.UPSTREAM_REF }}-out-v1
+          key: ${{ runner.os }}-${{ env.UPSTREAM_REF }}-out-v2
           restore-keys: |
             ${{ runner.os }}-${{ env.UPSTREAM_REF }}-out-
 
@@ -163,11 +163,13 @@ jobs:
         env:
           MSBUILDDISABLENODEREUSE: 1
         run: |
-          # Генератор VS включает /MP на все ядра, поэтому -parallel 1 не помогал:
-          # внутри проекта всё равно компилировалось параллельно и cl.exe умирал
-          # с C3859/C1076 (PCH: unable to commit memory). CL_MPCount=1 реально
-          # оставляет один компилятор за раз.
-          cmake --build out --config Release -- /m:1 /p:CL_MPCount=1
+          # CMake генерирует vcxproj с MultiProcessorCompilation=true, который
+          # сам вставляет /MP на все ядра. Каждый cl.exe мапит общий PCH, и на
+          # тяжёлых файлах (mainwidget, mainwindow, settings, tray) память
+          # кончается: C3859 / C1076. CL_MPCount=1 это не лечил, потому что /MP
+          # оставался в командной строке. Выключаем саму опцию и оставляем один
+          # узел MSBuild — за раз компилируется ровно один файл.
+          cmake --build out --config Release -- /m:1 /p:MultiProcessorCompilation=false
 
       - name: Pack portable build
         shell: pwsh
@@ -221,4 +223,4 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: tdesktop/out
-          key: ${{ runner.os }}-${{ env.UPSTREAM_REF }}-out-v1
+          key: ${{ runner.os }}-${{ env.UPSTREAM_REF }}-out-v2
