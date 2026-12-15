@@ -148,6 +148,13 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-${{ env.UPSTREAM_REF }}-out-
 
+      - name: Configure pagefile
+        uses: al-cheb/configure-pagefile-action@v1.4
+        with:
+          minimum-size: 16GB
+          maximum-size: 16GB
+          disk-root: "C:"
+
       - name: Configure
         shell: cmd
         working-directory: ${{ github.workspace }}\tdesktop\Telegram
@@ -162,14 +169,11 @@ jobs:
         working-directory: ${{ github.workspace }}\tdesktop
         env:
           MSBUILDDISABLENODEREUSE: 1
+          PreferredToolArchitecture: x64
         run: |
-          # CMake генерирует vcxproj с MultiProcessorCompilation=true, который
-          # сам вставляет /MP на все ядра. Каждый cl.exe мапит общий PCH, и на
-          # тяжёлых файлах (mainwidget, mainwindow, settings, tray) память
-          # кончается: C3859 / C1076. CL_MPCount=1 это не лечил, потому что /MP
-          # оставался в командной строке. Выключаем саму опцию и оставляем один
-          # узел MSBuild — за раз компилируется ровно один файл.
-          cmake --build out --config Release -- /m:1 /p:MultiProcessorCompilation=false
+          # Fix C1060/C1076/C3859 (PCH OOM) on GH runners:
+          # - 64-bit host tools, larger pagefile, single-node build, no /MP
+          cmake --build out --config Release -- /m:1 /p:CL_MPCount=1 /p:UseMultiToolTask=true /p:MultiProcCL=false
 
       - name: Pack portable build
         shell: pwsh
