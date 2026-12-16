@@ -35,7 +35,7 @@ jobs:
   windows:
     name: Windows x64 Release
     runs-on: windows-2022
-    timeout-minutes: 350
+    timeout-minutes: 360
 
     steps:
       - name: Checkout overlay
@@ -171,9 +171,11 @@ jobs:
           MSBUILDDISABLENODEREUSE: 1
           PreferredToolArchitecture: x64
         run: |
-          # Fix C1060/C1076/C3859 (PCH OOM) on GH runners:
-          # - 64-bit host tools, larger pagefile, single-node build, no /MP
-          cmake --build out --config Release -- /m:1 /p:CL_MPCount=1 /p:UseMultiToolTask=true /p:MultiProcCL=false
+          # Previous run was cancelled by the 350-min job timeout (not a compiler error):
+          # single-proc build (CL_MPCount=1) was too slow on GitHub runners.
+          # Use 2 CL processes as compromise (full /MP caused C1060/C1076/C3859 PCH OOM).
+          # 64-bit host tools + 16GB pagefile remain enabled.
+          cmake --build out --config Release -- /m:1 /p:CL_MPCount=2 /p:UseMultiToolTask=true /p:MultiProcCL=false
 
       - name: Pack portable build
         shell: pwsh
