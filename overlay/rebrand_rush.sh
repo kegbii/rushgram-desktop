@@ -3,7 +3,7 @@
 # Применяется в CI к клону форка. Меняет имена/иконки, все телеграмовские
 # домены на rushgramser.xyz, адрес сервера по умолчанию и фид обновлений.
 set -euo pipefail
-ROOT="${1:-.}"
+ROOT="$(cd "${1:-.}" && pwd)"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DOMAIN="${RUSH_DOMAIN:-rushgramser.xyz}"
 cd "$ROOT"
@@ -145,6 +145,8 @@ for dirpath, dirnames, files in os.walk(root):
             open(p, 'w', encoding='utf-8').write(new)
             changed += 1
 print("files changed: %d" % changed)
+if not changed:
+    raise SystemExit("ERROR: домены не применены -- не найдено ни одного файла")
 PY
 
 echo "== done"
