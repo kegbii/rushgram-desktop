@@ -103,7 +103,28 @@ jobs:
             ${{ runner.os }}-libs-
 
       # prepare/win.bat пишет ThirdParty и Libraries в BuildPath -- родителя репозитория.
+
+      # ffmpeg'шный configure ищет pkg-config в PATH msys64, а в базовой установке
+      # его нет (есть только в пакете pkgconf). Восстановленный из кэша msys64 уже
+      # есть -- ставим заранее, чтобы prepare не падал вовсе.
+      - name: Ensure pkg-config in msys64
+        continue-on-error: true
+        shell: cmd
+        run: |
+          set "MSYS=%GITHUB_WORKSPACE%\ThirdParty\msys64"
+          if not exist "%MSYS%\usr\bin\bash.exe" (echo msys64 not present yet -- skip & exit /b 0)
+          set "PATH=%MSYS%\usr\bin;%PATH%"
+          set CHERE_INVOKING=enabled_from_arguments
+          set MSYS2_PATH_TYPE=inherit
+          bash -lc "pacman -S --noconfirm --needed pkgconf mingw-w64-ucrt-x86_64-pkgconf" || echo pacman-warn
+          if exist "%MSYS%\ucrt64\bin\pkgconf.exe" if not exist "%MSYS%\ucrt64\bin\pkg-config.exe" copy /Y "%MSYS%\ucrt64\bin\pkgconf.exe" "%MSYS%\ucrt64\bin\pkg-config.exe"
+          if exist "%MSYS%\ucrt64\bin\pkgconf.exe" if not exist "%MSYS%\usr\bin\pkg-config.exe" copy /Y "%MSYS%\ucrt64\bin\pkgconf.exe" "%MSYS%\usr\bin\pkg-config.exe"
+          if exist "%MSYS%\usr\bin\pkg-config.exe" (echo usr pkg-config: yes) else (echo usr pkg-config: no)
+          if exist "%MSYS%\ucrt64\bin\pkg-config.exe" (echo ucrt pkg-config: yes) else (echo ucrt pkg-config: no)
+
       - name: Prepare third-party libraries
+        id: prepare
+        continue-on-error: true
         shell: cmd
         env:
           CARGO_INCREMENTAL: 0
@@ -111,6 +132,30 @@ jobs:
           git config --global --add safe.directory "%GITHUB_WORKSPACE%/tdesktop"
           python -m pip install --upgrade pip
           python -m pip install jinja2
+          cd /d "%GITHUB_WORKSPACE%"
+          tdesktop\Telegram\build\prepare\win.bat silent
+
+      - name: Install pkg-config and retry prepare
+        if: steps.prepare.outcome == 'failure'
+        shell: cmd
+        env:
+          CARGO_INCREMENTAL: 0
+        run: |
+          set "MSYS=%GITHUB_WORKSPACE%\ThirdParty\msys64"
+          set "PATH=%MSYS%\usr\bin;%PATH%"
+          set CHERE_INVOKING=enabled_from_arguments
+          set MSYS2_PATH_TYPE=inherit
+          echo --- before
+          if exist "%MSYS%\usr\bin\pkg-config.exe" (echo usr pkg-config: yes) else (echo usr pkg-config: no)
+          if exist "%MSYS%\ucrt64\bin\pkgconf.exe" (echo ucrt pkgconf: yes) else (echo ucrt pkgconf: no)
+          bash -lc "pacman -S --noconfirm --needed pkgconf mingw-w64-ucrt-x86_64-pkgconf" || echo pacman-warn
+          rem ffmpeg и meson ищут именно pkg-config.exe, а пакет кладёт pkgconf.exe
+          if exist "%MSYS%\ucrt64\bin\pkgconf.exe" if not exist "%MSYS%\ucrt64\bin\pkg-config.exe" copy /Y "%MSYS%\ucrt64\bin\pkgconf.exe" "%MSYS%\ucrt64\bin\pkg-config.exe"
+          if exist "%MSYS%\ucrt64\bin\pkgconf.exe" if not exist "%MSYS%\usr\bin\pkg-config.exe" copy /Y "%MSYS%\ucrt64\bin\pkgconf.exe" "%MSYS%\usr\bin\pkg-config.exe"
+          echo --- after
+          if exist "%MSYS%\usr\bin\pkg-config.exe" (echo usr pkg-config: yes) else (echo usr pkg-config: no)
+          if exist "%MSYS%\ucrt64\bin\pkg-config.exe" (echo ucrt pkg-config: yes) else (echo ucrt pkg-config: no)
+          git config --global --add safe.directory "%GITHUB_WORKSPACE%/tdesktop"
           cd /d "%GITHUB_WORKSPACE%"
           tdesktop\Telegram\build\prepare\win.bat silent
 
