@@ -1,24 +1,24 @@
 name: Build RushGram (Windows x64)
 
-# Собирает RushGram из исходников Telegram Desktop (GPL-3.0):
-#   1. клонирует upstream,
-#   2. накладывает перекраску (overlay/rebrand.sh),
-#   3. переключает DC-адреса и RSA-ключ на self-hosted сервер RushGram
-#      (overlay/patch_server.py, читает /owpengram/server-info),
-#   4. собирает Release и пакует portable zip.
+# РЎРѕР±РёСЂР°РµС‚ RushGram РёР· РёСЃС…РѕРґРЅРёРєРѕРІ Telegram Desktop (GPL-3.0):
+#   1. РєР»РѕРЅРёСЂСѓРµС‚ upstream,
+#   2. РЅР°РєР»Р°РґС‹РІР°РµС‚ РїРµСЂРµРєСЂР°СЃРєСѓ (overlay/rebrand.sh),
+#   3. РїРµСЂРµРєР»СЋС‡Р°РµС‚ DC-Р°РґСЂРµСЃР° Рё RSA-РєР»СЋС‡ РЅР° self-hosted СЃРµСЂРІРµСЂ RushGram
+#      (overlay/patch_server.py, С‡РёС‚Р°РµС‚ /owpengram/server-info),
+#   4. СЃРѕР±РёСЂР°РµС‚ Release Рё РїР°РєСѓРµС‚ portable zip.
 on:
   workflow_dispatch:
     inputs:
       ref:
-        description: 'Ветка/тег upstream tdesktop'
+        description: 'Р’РµС‚РєР°/С‚РµРі upstream tdesktop'
         required: false
         default: 'v7.5.3'
       server_host:
-        description: 'IP self-hosted сервера RushGram'
+        description: 'IP self-hosted СЃРµСЂРІРµСЂР° RushGram'
         required: false
         default: '31.77.156.11'
       server_port:
-        description: 'Порт MTProto'
+        description: 'РџРѕСЂС‚ MTProto'
         required: false
         default: '2398'
   push:
@@ -44,8 +44,8 @@ jobs:
       - name: Clone upstream with submodules
         shell: bash
         run: |
-          # BuildPath = workspace; tdesktop лежит подпапкой,
-          # рядом prepare/win.bat создаст ThirdParty и Libraries.
+          # BuildPath = workspace; tdesktop Р»РµР¶РёС‚ РїРѕРґРїР°РїРєРѕР№,
+          # СЂСЏРґРѕРј prepare/win.bat СЃРѕР·РґР°СЃС‚ ThirdParty Рё Libraries.
           git clone --depth 1 --branch "$UPSTREAM_REF" --recurse-submodules --shallow-submodules "$UPSTREAM" tdesktop
           cd tdesktop && git log -1 --oneline
 
@@ -67,8 +67,8 @@ jobs:
           SDK="$(grep "SDK version" tdesktop/docs/building-win.md | sed -r 's/.*\*\*(.*)\*\* SDK version.*/\1/')"
           echo "SDK=$SDK" >> $GITHUB_ENV
 
-      # prepare/win.bat требует Native Tools Command Prompt: без установленных
-      # переменных Platform/INCLUDE он падает на первом же шаге.
+      # prepare/win.bat С‚СЂРµР±СѓРµС‚ Native Tools Command Prompt: Р±РµР· СѓСЃС‚Р°РЅРѕРІР»РµРЅРЅС‹С…
+      # РїРµСЂРµРјРµРЅРЅС‹С… Platform/INCLUDE РѕРЅ РїР°РґР°РµС‚ РЅР° РїРµСЂРІРѕРј Р¶Рµ С€Р°РіРµ.
       - name: Native Tools Command Prompt
         uses: Eden-CI/msvc-dev-cmd@master
         with:
@@ -76,10 +76,10 @@ jobs:
           sdk: ${{ env.SDK }}
           toolset: 14.44
 
-      # breakpad (Libraries\win64\breakpad) компилирует dia_util.cc/omap.cc с
-      # <atlbase.h> / <atlcomcli.h>, а образ windows-latest приходит без ATL.
-      # Ставим компонент ATL в тот же инстанс VS, что выбрал msvc-dev-cmd;
-      # если установщик не смог -- ищем ATL в других инстансах и копируем.
+      # breakpad (Libraries\win64\breakpad) РєРѕРјРїРёР»РёСЂСѓРµС‚ dia_util.cc/omap.cc СЃ
+      # <atlbase.h> / <atlcomcli.h>, Р° РѕР±СЂР°Р· windows-latest РїСЂРёС…РѕРґРёС‚ Р±РµР· ATL.
+      # РЎС‚Р°РІРёРј РєРѕРјРїРѕРЅРµРЅС‚ ATL РІ С‚РѕС‚ Р¶Рµ РёРЅСЃС‚Р°РЅСЃ VS, С‡С‚Рѕ РІС‹Р±СЂР°Р» msvc-dev-cmd;
+      # РµСЃР»Рё СѓСЃС‚Р°РЅРѕРІС‰РёРє РЅРµ СЃРјРѕРі -- РёС‰РµРј ATL РІ РґСЂСѓРіРёС… РёРЅСЃС‚Р°РЅСЃР°С… Рё РєРѕРїРёСЂСѓРµРј.
       - name: Ensure ATL headers
         shell: pwsh
         run: |
@@ -92,9 +92,9 @@ jobs:
 
           $installer = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vs_installer.exe'
           Write-Host 'Installing Microsoft.VisualStudio.Component.VC.ATLMFC'
-          # Start-Process склеивает -ArgumentList через пробел без кавычек:
-          # путь с пробелами надо квотировать самому, иначе установщик
-          # молча выходит с кодом 0 и ничего не ставит.
+          # Start-Process СЃРєР»РµРёРІР°РµС‚ -ArgumentList С‡РµСЂРµР· РїСЂРѕР±РµР» Р±РµР· РєР°РІС‹С‡РµРє:
+          # РїСѓС‚СЊ СЃ РїСЂРѕР±РµР»Р°РјРё РЅР°РґРѕ РєРІРѕС‚РёСЂРѕРІР°С‚СЊ СЃР°РјРѕРјСѓ, РёРЅР°С‡Рµ СѓСЃС‚Р°РЅРѕРІС‰РёРє
+          # РјРѕР»С‡Р° РІС‹С…РѕРґРёС‚ СЃ РєРѕРґРѕРј 0 Рё РЅРёС‡РµРіРѕ РЅРµ СЃС‚Р°РІРёС‚.
           $log = Join-Path $env:RUNNER_TEMP 'vs_install.log'
           $args = @('modify','--installPath',"`"$vsPath`"",'--add','Microsoft.VisualStudio.Component.VC.ATLMFC','--quiet','--norestart','--nocache','--log',"`"$log`"")
           $proc = Start-Process -FilePath $installer -Wait -PassThru -ArgumentList $args
@@ -138,8 +138,8 @@ jobs:
           cd /d "%GITHUB_WORKSPACE%"
           tdesktop\Telegram\build\prepare\win.bat silent
 
-      # Каталог сборки кэшируем: если компиляция упадёт, следующий прогон
-      # продолжит с уже собранных объектов, а не с нуля.
+      # РљР°С‚Р°Р»РѕРі СЃР±РѕСЂРєРё РєСЌС€РёСЂСѓРµРј: РµСЃР»Рё РєРѕРјРїРёР»СЏС†РёСЏ СѓРїР°РґС‘С‚, СЃР»РµРґСѓСЋС‰РёР№ РїСЂРѕРіРѕРЅ
+      # РїСЂРѕРґРѕР»Р¶РёС‚ СЃ СѓР¶Рµ СЃРѕР±СЂР°РЅРЅС‹С… РѕР±СЉРµРєС‚РѕРІ, Р° РЅРµ СЃ РЅСѓР»СЏ.
       - name: Restore build directory cache
         uses: actions/cache/restore@v4
         with:
@@ -177,25 +177,27 @@ jobs:
           # 64-bit host tools + 16GB pagefile remain enabled.
           cmake --build out --config Release -- /m:1 /p:CL_MPCount=2 /p:UseMultiToolTask=true /p:MultiProcCL=false
 
-      - name: Pack portable build
+            - name: Pack portable build
         shell: pwsh
         run: |
-          $exe = Get-ChildItem -Path "$env:GITHUB_WORKSPACE\tdesktop\out" -Recurse -Filter RushGram.exe |
+          Stop = 'Stop'
+          Continue = 'SilentlyContinue'
+           = Get-ChildItem -Path "\tdesktop\out" -Recurse -Filter RushGram.exe |
                  Select-Object -First 1
-          if (-not $exe) {
-            $exe = Get-ChildItem -Path "$env:GITHUB_WORKSPACE\tdesktop\out" -Recurse -Filter Telegram.exe |
+          if (-not ) {
+             = Get-ChildItem -Path "\tdesktop\out" -Recurse -Filter Telegram.exe |
                    Select-Object -First 1
           }
-          if (-not $exe) { throw "exe not found" }
-          Write-Host "Found: $($exe.FullName)"
+          if (-not ) { throw "exe not found" }
+          Write-Host "Found: "
 
-          $dist = "$env:GITHUB_WORKSPACE\dist"
-          $pkg  = "$env:GITHUB_WORKSPACE\pkg"
-          New-Item -ItemType Directory -Force -Path $dist, $pkg | Out-Null
-          Copy-Item "$($exe.DirectoryName)\*" $pkg -Recurse -Force
-          Copy-Item $exe.FullName "$dist\RushGram.exe" -Force
-          Compress-Archive -Path "$pkg\*" -DestinationPath "$dist\RushGram-Portable-x64.zip" -CompressionLevel Optimal
-          Get-ChildItem $dist | Format-Table Name, Length
+           = "\dist"
+            = "\pkg"
+          New-Item -ItemType Directory -Force -Path ,  | Out-Null
+          Copy-Item "\*"  -Recurse -Force
+          Copy-Item .FullName "\RushGram.exe" -Force
+          Compress-Archive -Path "\*" -DestinationPath "\RushGram-Portable-x64.zip" -CompressionLevel Optimal -Force
+          Get-ChildItem  | ForEach-Object { Write-Host ("{0} {1}" -f .Name, .Length) }
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
@@ -213,8 +215,8 @@ jobs:
             dist/RushGram-Portable-x64.zip
             dist/RushGram.exe
 
-      # Кэш библиотек сохраняем ДАЖЕ если сборка упала: подготовка занимает
-      # около двух часов, и без этого каждый перезапуск начинается с нуля.
+      # РљСЌС€ Р±РёР±Р»РёРѕС‚РµРє СЃРѕС…СЂР°РЅСЏРµРј Р”РђР–Р• РµСЃР»Рё СЃР±РѕСЂРєР° СѓРїР°Р»Р°: РїРѕРґРіРѕС‚РѕРІРєР° Р·Р°РЅРёРјР°РµС‚
+      # РѕРєРѕР»Рѕ РґРІСѓС… С‡Р°СЃРѕРІ, Рё Р±РµР· СЌС‚РѕРіРѕ РєР°Р¶РґС‹Р№ РїРµСЂРµР·Р°РїСѓСЃРє РЅР°С‡РёРЅР°РµС‚СЃСЏ СЃ РЅСѓР»СЏ.
       - name: Save ThirdParty and Libraries cache
         if: always()
         uses: actions/cache/save@v4
