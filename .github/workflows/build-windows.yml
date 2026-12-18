@@ -128,15 +128,42 @@ jobs:
       - name: Prepare third-party libraries
         id: prepare
         continue-on-error: true
-        shell: cmd
+        shell: bash
         env:
           CARGO_INCREMENTAL: 0
         run: |
-          git config --global --add safe.directory "%GITHUB_WORKSPACE%/tdesktop"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE/tdesktop"
           python -m pip install --upgrade pip
           python -m pip install jinja2
-          cd /d "%GITHUB_WORKSPACE%"
-          tdesktop\Telegram\build\prepare\win.bat silent
+          # Watcher: fix yanked serde 1.0.229 as soon as Cargo manifests appear
+          python - <<'PY' &
+          import os, glob, time
+          root = os.environ['GITHUB_WORKSPACE']
+          seen = set()
+          for _ in range(600):
+            n = 0
+            for base in [os.path.join(root,'tdesktop'), os.path.join(root,'Libraries'), os.path.join(root,'ThirdParty')]:
+              for pat in ('Cargo.toml', 'Cargo.lock'):
+                for p in glob.glob(os.path.join(base,'**',pat), recursive=True):
+                  try:
+                    s = open(p, encoding='utf-8', errors='ignore').read()
+                  except:
+                    continue
+                  if '"1.0.229"' not in s and '"=1.0.229"' not in s:
+                    continue
+                  t = s.replace('"=1.0.229"', '"1.0.232"').replace('version = "1.0.229"', 'version = "1.0.232"')
+                  if t != s:
+                    open(p, 'w', encoding='utf-8', newline='\n').write(t)
+                    print('patched', p, flush=True); n += 1
+            time.sleep(10)
+          PY
+          watcher=$!
+          cd "$GITHUB_WORKSPACE"
+          cmd.exe //c "tdesktop\\Telegram\\build\\prepare\\win.bat silent"
+          rc=$?
+          kill $watcher 2>/dev/null || true
+          exit $rc
+
 
       - name: Retry prepare (fix serde + pkg-config)
         if: steps.prepare.outcome == 'failure'
