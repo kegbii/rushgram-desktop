@@ -6,6 +6,10 @@ name: Build RushGram (Windows x64)
 #
 # Почему не чистый tdesktop: v7.5.3 = layer 237, сервер отвечает
 # INPUT_REQUEST_INVALID на первый же invokeWithLayer, QR и коды не работают.
+#
+# Важно: библиотеки ThirdParty/Libraries и каталог out берутся из кэша и
+# НЕ пересобираются с нуля. Раньше watcher правил все Cargo.lock на лету,
+# из-за чего менялись ключи кэша prepare и Qt/ffmpeg пересобирались по 2 часа.
 on:
   workflow_dispatch:
     inputs:
@@ -17,9 +21,8 @@ on:
         description: 'Номер релиза RushGram (для автообновления, напр. 1 или 1.1)'
         required: false
         default: '1'
-  push:
-    tags:
-      - 'v*'
+  # Раньше здесь был push тегов v*. Создание релиза v2 через API создаёт тег
+  # и запускало ещё одну двухчасовую сборку. Релиз публикуется шагом ниже.
 
 env:
   UPSTREAM: https://github.com/owpengram/owpengram-desktop-client.git
@@ -101,9 +104,9 @@ jobs:
           path: |
             ThirdParty
             Libraries
-          key: ${{ runner.os }}-${{ env.UPSTREAM_REF }}-libs-v4
+          key: ${{ runner.os }}-${{ env.UPSTREAM_REF }}-libs-v5
           restore-keys: |
-            ${{ runner.os }}-libs-
+            ${{ runner.os }}-${{ env.UPSTREAM_REF }}-libs-
 
       # prepare/win.bat пишет ThirdParty и Libraries в BuildPath -- родителя репозитория.
 
@@ -125,9 +128,30 @@ jobs:
           if exist "%MSYS%\usr\bin\pkg-config.exe" (echo usr pkg-config: yes) else (echo usr pkg-config: no)
           if exist "%MSYS%\ucrt64\bin\pkg-config.exe" (echo ucrt pkg-config: yes) else (echo ucrt pkg-config: no)
 
+      # Единственная правка, которая нужна Surface: upstream wallet-engine
+      # пишет serde = "=1.0.229" -- версия отозвана (yanked) на crates.io, и
+      # `cargo add --path ..\wallet-engine` падает. Меняем только этот пин в
+      # патче/манифестах. Cargo.lock НЕ трогаем -- иначе меняются control-суммы
+      # и ключи кэша prepare, из-за чего Qt/ffmpeg пересобирались по 2 часа.
+      - name: Fix yanked serde pin (keep cached libraries)
+        shell: bash
+        run: |
+          set -e
+          fix() {
+            if [ -f "$1" ] && grep -q '1\.0\.229' "$1"; then
+              sed -i 's/1\.0\.229/1.0.232/g' "$1"
+              echo "serde pin fixed: $1"
+            fi
+          }
+          # Патч приходит из desktop-app/patches при первом prepare и лежит в кэше.
+          for d in "$GITHUB_WORKSPACE/Libraries" "$GITHUB_WORKSPACE/tdesktop"; do
+            [ -d "$d" ] && find "$d" -type f -name 'wallet-engine.patch' -exec sed -i 's/1\.0\.229/1.0.232/g' {} + 2>/dev/null || true
+          done
+          fix "$GITHUB_WORKSPACE/Libraries/win64/wallet-engine/Cargo.toml"
+          fix "$GITHUB_WORKSPACE/Libraries/win64/tlottie/Cargo.toml"
+          echo 'serde pin ready'
+
       - name: Prepare third-party libraries
-        id: prepare
-        continue-on-error: true
         shell: bash
         env:
           CARGO_INCREMENTAL: 0
@@ -135,28 +159,24 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE/tdesktop"
           python -m pip install --upgrade pip
           python -m pip install jinja2
-          # Watcher: fix yanked serde 1.0.229 as soon as Cargo manifests appear
-          python - <<'PY' &
-          import os, glob, time
-          root = os.environ['GITHUB_WORKSPACE']
-          seen = set()
-          for _ in range(600):
-            n = 0
-            for base in [os.path.join(root,'tdesktop'), os.path.join(root,'Libraries'), os.path.join(root,'ThirdParty')]:
-              for pat in ('Cargo.toml', 'Cargo.lock'):
-                for p in glob.glob(os.path.join(base,'**',pat), recursive=True):
-                  try:
-                    s = open(p, encoding='utf-8', errors='ignore').read()
-                  except:
-                    continue
-                  if '"1.0.229"' not in s and '"=1.0.229"' not in s:
-                    continue
-                  t = s.replace('"=1.0.229"', '"1.0.232"').replace('version = "1.0.229"', 'version = "1.0.232"')
-                  if t != s:
-                    open(p, 'w', encoding='utf-8', newline='\n').write(t)
-                    print('patched', p, flush=True); n += 1
-            time.sleep(10)
-          PY
+          # Страховка: если wallet-engine клонируется прямо во время prepare,
+          # поправить его Cargo.toml сразу после появления. Только Cargo.toml,
+          # без Cargo.lock и без обхода по всему дереву каждые 10 секунд.
+          (
+            for _ in $(seq 1 1200); do
+              for f in \
+                "$GITHUB_WORKSPACE/Libraries/win64/patches/wallet-engine.patch" \
+                "$GITHUB_WORKSPACE/Libraries/win64/wallet-engine/Cargo.toml" \
+                "$GITHUB_WORKSPACE/Libraries/win64/tlottie/Cargo.toml" \
+                "$GITHUB_WORKSPACE/Libraries/win64/tdesktop_rust/Cargo.toml"; do
+                if [ -f "$f" ] && grep -q '1\.0\.229' "$f"; then
+                  sed -i 's/1\.0\.229/1.0.232/g' "$f"
+                  echo "serde pin fixed during prepare: $f"
+                fi
+              done
+              sleep 5
+            done
+          ) &
           watcher=$!
           cd "$GITHUB_WORKSPACE"
           cmd.exe //c "tdesktop\\Telegram\\build\\prepare\\win.bat silent"
@@ -164,51 +184,24 @@ jobs:
           kill $watcher 2>/dev/null || true
           exit $rc
 
-
-      - name: Retry prepare (fix serde + pkg-config)
-        if: steps.prepare.outcome == 'failure'
-        shell: bash
-        env:
-          CARGO_INCREMENTAL: 0
-        run: |
-          set -e
-          MSYS="$GITHUB_WORKSPACE/ThirdParty/msys64"
-          if [ -x "$MSYS/usr/bin/bash.exe" ]; then
-            PATH="$MSYS/usr/bin:$PATH" CHERE_INVOKING=enabled_from_arguments MSYS2_PATH_TYPE=inherit \
-              bash -lc "pacman -S --noconfirm --needed pkgconf mingw-w64-ucrt-x86_64-pkgconf" || echo pacman-warn
-            [ -f "$MSYS/ucrt64/bin/pkgconf.exe" ] && [ ! -f "$MSYS/ucrt64/bin/pkg-config.exe" ] && cp "$MSYS/ucrt64/bin/pkgconf.exe" "$MSYS/ucrt64/bin/pkg-config.exe" || true
-            [ -f "$MSYS/ucrt64/bin/pkgconf.exe" ] && [ ! -f "$MSYS/usr/bin/pkg-config.exe" ] && cp "$MSYS/ucrt64/bin/pkgconf.exe" "$MSYS/usr/bin/pkg-config.exe" || true
-          fi
-          # Fix yanked serde 1.0.229 (transitive deps now require serde_core>=1.0.232)
-          python - <<'PY'
-          import os, glob
-          root = os.environ['GITHUB_WORKSPACE']
-          n = 0
-          for base in [os.path.join(root,'tdesktop'), os.path.join(root,'Libraries'), os.path.join(root,'ThirdParty')]:
-            for pat in ('Cargo.toml', 'Cargo.lock'):
-              for p in glob.glob(os.path.join(base,'**',pat), recursive=True):
-                try:
-                  s = open(p, encoding='utf-8', errors='ignore').read()
-                except:
-                  continue
-                t = s.replace('"=1.0.229"', '"1.0.232"').replace('version = "1.0.229"', 'version = "1.0.232"')
-                if t != s:
-                  open(p, 'w', encoding='utf-8', newline='\n').write(t)
-                  print('patched', p); n += 1
-          print('serde patched files:', n)
-          PY
-          # clear broken tdesktop_rust build artifacts so prepare retries cleanly
-          find "$GITHUB_WORKSPACE/Libraries" -maxdepth 4 -type d -name 'target' -path '*tdesktop_rust*target' -print -exec rm -rf {} + 2>/dev/null || true
-          git config --global --add safe.directory "$GITHUB_WORKSPACE/tdesktop"
-          cd "$GITHUB_WORKSPACE"
-          cmd.exe //c "tdesktop\\Telegram\\build\\prepare\\win.bat silent"
-
+      # Кэш библиотек сохраняем сразу после prepare: к этому моменту они
+      # гарантированно полные. continue-on-error -- повторная запись того же
+      # ключа (при тёплом кэше) не должна ронять сборку.
+      - name: Save ThirdParty and Libraries cache
+        if: success()
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ThirdParty
+            Libraries
+          key: ${{ runner.os }}-${{ env.UPSTREAM_REF }}-libs-v5
 
       - name: Restore build directory cache
         uses: actions/cache/restore@v4
         with:
           path: tdesktop/out
-          key: ${{ runner.os }}-${{ env.UPSTREAM_REF }}-out-v4
+          key: ${{ runner.os }}-${{ env.UPSTREAM_REF }}-out-v5
           restore-keys: |
             ${{ runner.os }}-${{ env.UPSTREAM_REF }}-out-
 
@@ -280,10 +273,10 @@ jobs:
           if-no-files-found: error
 
       - name: Attach to release
-        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', env.RUSH_BUILD) }}
+          tag_name: ${{ format('v{0}', env.RUSH_BUILD) }}
           name: RushGram Desktop v${{ env.RUSH_BUILD }}
           draft: false
           prerelease: false
@@ -292,18 +285,10 @@ jobs:
             dist/RushGram-Portable-x64.zip
             dist/RushGram.exe
 
-      - name: Save ThirdParty and Libraries cache
-        if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            ThirdParty
-            Libraries
-          key: ${{ runner.os }}-${{ env.UPSTREAM_REF }}-libs-v4
-
       - name: Save build directory cache
-        if: always()
+        if: success()
+        continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: tdesktop/out
-          key: ${{ runner.os }}-${{ env.UPSTREAM_REF }}-out-v4
+          key: ${{ runner.os }}-${{ env.UPSTREAM_REF }}-out-v5
