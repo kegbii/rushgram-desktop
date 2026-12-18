@@ -169,37 +169,18 @@ jobs:
           echo 'serde pin ready'
 
       - name: Prepare third-party libraries
-        shell: bash
+        # Только cmd: Git Bash добавляет C:\Program Files\Git\usr\bin в начало
+        # PATH, и cargo берёт Unix-утилиту link.exe вместо MSVC-линкера:
+        # "error: linking with `link.exe` failed" / "/usr/bin/link: extra operand".
+        shell: cmd
         env:
           CARGO_INCREMENTAL: 0
         run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE/tdesktop"
+          git config --global --add safe.directory "%GITHUB_WORKSPACE%\tdesktop"
           python -m pip install --upgrade pip
           python -m pip install jinja2
-          # Страховка: если wallet-engine клонируется прямо во время prepare,
-          # поправить его Cargo.toml сразу после появления. Только Cargo.toml,
-          # без Cargo.lock и без обхода по всему дереву каждые 10 секунд.
-          (
-            for _ in $(seq 1 1200); do
-              for f in \
-                "$GITHUB_WORKSPACE/Libraries/win64/patches/wallet-engine.patch" \
-                "$GITHUB_WORKSPACE/Libraries/win64/wallet-engine/Cargo.toml" \
-                "$GITHUB_WORKSPACE/Libraries/win64/tlottie/Cargo.toml" \
-                "$GITHUB_WORKSPACE/Libraries/win64/tdesktop_rust/Cargo.toml"; do
-                if [ -f "$f" ] && grep -q '1\.0\.229' "$f"; then
-                  sed -i 's/1\.0\.229/1.0.230/g' "$f"
-                  echo "serde pin fixed during prepare: $f"
-                fi
-              done
-              sleep 5
-            done
-          ) &
-          watcher=$!
-          cd "$GITHUB_WORKSPACE"
-          cmd.exe //c "tdesktop\\Telegram\\build\\prepare\\win.bat silent"
-          rc=$?
-          kill $watcher 2>/dev/null || true
-          exit $rc
+          where link
+          tdesktop\Telegram\build\prepare\win.bat silent
 
       # Кэш библиотек сохраняем сразу после prepare: к этому моменту они
       # гарантированно полные. continue-on-error -- повторная запись того же
