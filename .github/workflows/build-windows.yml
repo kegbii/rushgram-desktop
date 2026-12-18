@@ -149,6 +149,23 @@ jobs:
           done
           fix "$GITHUB_WORKSPACE/Libraries/win64/wallet-engine/Cargo.toml"
           fix "$GITHUB_WORKSPACE/Libraries/win64/tlottie/Cargo.toml"
+
+          # wallet-engine клонируется внутри prepare, поэтому до старта prepare
+          # его Cargo.toml ещё нет. Вставляем правку прямо в команды stage в
+          # prepare.py: тогда пин чинится сразу после git apply, детерминированно.
+          python - <<'PY'
+          import pathlib
+          p = pathlib.Path('tdesktop/Telegram/build/prepare/prepare.py')
+          s = p.read_text(encoding='utf-8')
+          needle = '    git apply ../patches/wallet-engine.patch\n'
+          inject = ('    python -c "import pathlib; p=pathlib.Path(\'Cargo.toml\'); '
+                    'p.write_text(p.read_text().replace(\'=1.0.229\',\'=1.0.232\'))"\n')
+          if s.count(needle) == 1:
+              p.write_text(s.replace(needle, needle + inject), encoding='utf-8')
+              print('prepare.py: wallet-engine serde pin patched at clone time')
+          else:
+              print('WARN: prepare.py needle not found, relying on watcher')
+          PY
           echo 'serde pin ready'
 
       - name: Prepare third-party libraries
