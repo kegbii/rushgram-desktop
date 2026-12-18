@@ -29,6 +29,9 @@ env:
   SERVER_HOST: 31.77.156.11
   SERVER_PORT: '2398'
 
+permissions:
+  contents: write
+
 jobs:
   windows:
     name: Windows x64 Release
@@ -132,10 +135,12 @@ jobs:
           git config --global --add safe.directory "%GITHUB_WORKSPACE%/tdesktop"
           python -m pip install --upgrade pip
           python -m pip install jinja2
+          rem Fix: prepare.py pins serde=1.0.229 but transitive deps require serde_core>=1.0.232
+          python -c "p=r'%GITHUB_WORKSPACE%\tdesktop\Telegram\build\prepare\rust.toml';s=open(p,encoding='utf-8').read();n=s.replace('version = \"=1.0.229\"','version = \"1.0.232\"',1);open(p,'w',encoding='utf-8',newline='').write(n);print('rust.toml patched' if n!=s else 'rust.toml unchanged')"
           cd /d "%GITHUB_WORKSPACE%"
           tdesktop\Telegram\build\prepare\win.bat silent
 
-      - name: Install pkg-config and retry prepare
+      - name: Retry prepare (fix serde + pkg-config)
         if: steps.prepare.outcome == 'failure'
         shell: cmd
         env:
@@ -145,16 +150,15 @@ jobs:
           set "PATH=%MSYS%\usr\bin;%PATH%"
           set CHERE_INVOKING=enabled_from_arguments
           set MSYS2_PATH_TYPE=inherit
-          echo --- before
-          if exist "%MSYS%\usr\bin\pkg-config.exe" (echo usr pkg-config: yes) else (echo usr pkg-config: no)
-          if exist "%MSYS%\ucrt64\bin\pkgconf.exe" (echo ucrt pkgconf: yes) else (echo ucrt pkgconf: no)
-          bash -lc "pacman -S --noconfirm --needed pkgconf mingw-w64-ucrt-x86_64-pkgconf" || echo pacman-warn
-          rem ffmpeg и meson ищут именно pkg-config.exe, а пакет кладёт pkgconf.exe
-          if exist "%MSYS%\ucrt64\bin\pkgconf.exe" if not exist "%MSYS%\ucrt64\bin\pkg-config.exe" copy /Y "%MSYS%\ucrt64\bin\pkgconf.exe" "%MSYS%\ucrt64\bin\pkg-config.exe"
-          if exist "%MSYS%\ucrt64\bin\pkgconf.exe" if not exist "%MSYS%\usr\bin\pkg-config.exe" copy /Y "%MSYS%\ucrt64\bin\pkgconf.exe" "%MSYS%\usr\bin\pkg-config.exe"
-          echo --- after
-          if exist "%MSYS%\usr\bin\pkg-config.exe" (echo usr pkg-config: yes) else (echo usr pkg-config: no)
-          if exist "%MSYS%\ucrt64\bin\pkg-config.exe" (echo ucrt pkg-config: yes) else (echo ucrt pkg-config: no)
+          if exist "%MSYS%\usr\bin\bash.exe" (
+            bash -lc "pacman -S --noconfirm --needed pkgconf mingw-w64-ucrt-x86_64-pkgconf" || echo pacman-warn
+            if exist "%MSYS%\ucrt64\bin\pkgconf.exe" if not exist "%MSYS%\ucrt64\bin\pkg-config.exe" copy /Y "%MSYS%\ucrt64\bin\pkgconf.exe" "%MSYS%\ucrt64\bin\pkg-config.exe"
+            if exist "%MSYS%\ucrt64\bin\pkgconf.exe" if not exist "%MSYS%\usr\bin\pkg-config.exe" copy /Y "%MSYS%\ucrt64\bin\pkgconf.exe" "%MSYS%\usr\bin\pkg-config.exe"
+          )
+          rem prepare.py pins serde=1.0.229 but transitive deps now require serde_core>=1.0.232
+          set "RUST_TOML=%GITHUB_WORKSPACE%\tdesktop\Telegram\build\prepare\rust.toml"
+          python -c "p=r'%RUST_TOML%';s=open(p,encoding='utf-8').read();n=s.replace('version = \"=1.0.229\"','version = \"1.0.232\"',1).replace('version = \"=1.0.250\"','version = \"1.0.250\"',1);open(p,'w',encoding='utf-8',newline='').write(n);print('rust.toml patched' if n!=s else 'rust.toml unchanged')"
+          type "%RUST_TOML%" | findstr /C:"version"
           git config --global --add safe.directory "%GITHUB_WORKSPACE%/tdesktop"
           cd /d "%GITHUB_WORKSPACE%"
           tdesktop\Telegram\build\prepare\win.bat silent
@@ -235,9 +239,14 @@ jobs:
           if-no-files-found: error
 
       - name: Attach to release
-        if: startsWith(github.ref, 'refs/tags/')
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', env.RUSH_BUILD) }}
+          name: RushGram Desktop v${{ env.RUSH_BUILD }}
+          draft: false
+          prerelease: false
+          make_latest: true
           files: |
             dist/RushGram-Portable-x64.zip
             dist/RushGram.exe
