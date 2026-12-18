@@ -269,6 +269,23 @@ jobs:
           New-Item -ItemType Directory -Force -Path $dist, $pkg | Out-Null
           Copy-Item "$($exe.DirectoryName)\*" $pkg -Recurse -Force
           Copy-Item $exe.FullName "$dist\RushGram.exe" -Force
+
+          # CMake собирает таргет Telegram, поэтому внутри каталога сборки exe
+          # называется Telegram.exe. Если оставить его как есть, Windows после
+          # обновления показывает старое имя приложения (например, StaticGram):
+          # апдейтер заменяет бинарник на месте, сохраняя имя файла. Кладём
+          # внутрь архива RushGram.exe -- тогда и диспетчер задач, и ярлык,
+          # и новая установка, и обновление читаются как RushGram.
+          $inside = Join-Path $pkg 'RushGram.exe'
+          if (-not (Test-Path $inside)) {
+            $old = Join-Path $pkg 'Telegram.exe'
+            if (Test-Path $old) { Move-Item -LiteralPath $old -Destination $inside -Force }
+          }
+          $pdb = Join-Path $pkg 'RushGram.pdb'
+          $oldPdb = Join-Path $pkg 'Telegram.pdb'
+          if (-not (Test-Path $pdb) -and (Test-Path $oldPdb)) {
+            Move-Item -LiteralPath $oldPdb -Destination $pdb -Force
+          }
           $zip = Join-Path $dist "RushGram-Portable-x64.zip"
           if (Test-Path $zip) { Remove-Item -Force $zip }
           $sevenZip = "C:\Program Files\7-Zip\7z.exe"
