@@ -139,13 +139,13 @@ jobs:
           set -e
           fix() {
             if [ -f "$1" ] && grep -q '1\.0\.229' "$1"; then
-              sed -i 's/1\.0\.229/1.0.232/g' "$1"
+              sed -i 's/1\.0\.229/1.0.230/g' "$1"
               echo "serde pin fixed: $1"
             fi
           }
           # Патч приходит из desktop-app/patches при первом prepare и лежит в кэше.
           for d in "$GITHUB_WORKSPACE/Libraries" "$GITHUB_WORKSPACE/tdesktop"; do
-            [ -d "$d" ] && find "$d" -type f -name 'wallet-engine.patch' -exec sed -i 's/1\.0\.229/1.0.232/g' {} + 2>/dev/null || true
+            [ -d "$d" ] && find "$d" -type f -name 'wallet-engine.patch' -exec sed -i 's/1\.0\.229/1.0.230/g' {} + 2>/dev/null || true
           done
           fix "$GITHUB_WORKSPACE/Libraries/win64/wallet-engine/Cargo.toml"
           fix "$GITHUB_WORKSPACE/Libraries/win64/tlottie/Cargo.toml"
@@ -159,7 +159,7 @@ jobs:
           s = p.read_text(encoding='utf-8')
           needle = '    git apply ../patches/wallet-engine.patch\n'
           inject = ('    python -c "import pathlib; p=pathlib.Path(\'Cargo.toml\'); '
-                    'p.write_text(p.read_text().replace(\'=1.0.229\',\'=1.0.232\'))"\n')
+                    'p.write_text(p.read_text().replace(\'=1.0.229\',\'=1.0.230\'))"\n')
           if s.count(needle) == 1:
               p.write_text(s.replace(needle, needle + inject), encoding='utf-8')
               print('prepare.py: wallet-engine serde pin patched at clone time')
@@ -187,7 +187,7 @@ jobs:
                 "$GITHUB_WORKSPACE/Libraries/win64/tlottie/Cargo.toml" \
                 "$GITHUB_WORKSPACE/Libraries/win64/tdesktop_rust/Cargo.toml"; do
                 if [ -f "$f" ] && grep -q '1\.0\.229' "$f"; then
-                  sed -i 's/1\.0\.229/1.0.232/g' "$f"
+                  sed -i 's/1\.0\.229/1.0.230/g' "$f"
                   echo "serde pin fixed during prepare: $f"
                 fi
               done
