@@ -236,11 +236,11 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $ProgressPreference = 'SilentlyContinue'
-          $exe = Get-ChildItem -Path "$env:GITHUB_WORKSPACE\tdesktop\out" -Recurse -Filter RushGram.exe |
-                 Select-Object -First 1
-          if (-not $exe) {
-            $exe = Get-ChildItem -Path "$env:GITHUB_WORKSPACE\tdesktop\out" -Recurse -Filter Telegram.exe |
-                   Select-Object -First 1
+          $exe = $null
+          foreach ($name in @('RushGram.exe','Telegram.exe','OwpenGram.exe')) {
+            $found = Get-ChildItem -Path "$env:GITHUB_WORKSPACE\tdesktop\out" -Recurse -Filter $name -ErrorAction SilentlyContinue |
+                     Select-Object -First 1
+            if ($found) { $exe = $found; break }
           }
           if (-not $exe) { throw "exe not found" }
           Write-Host "Found: $($exe.FullName)"
@@ -251,21 +251,22 @@ jobs:
           Copy-Item "$($exe.DirectoryName)\*" $pkg -Recurse -Force
           Copy-Item $exe.FullName "$dist\RushGram.exe" -Force
 
-          # CMake собирает таргет Telegram, поэтому внутри каталога сборки exe
-          # называется Telegram.exe. Если оставить его как есть, Windows после
-          # обновления показывает старое имя приложения (например, StaticGram):
-          # апдейтер заменяет бинарник на месте, сохраняя имя файла. Кладём
-          # внутрь архива RushGram.exe -- тогда и диспетчер задач, и ярлык,
-          # и новая установка, и обновление читаются как RushGram.
+          # CMake target name depends on base (Telegram/OwpenGram). The updater
+          # replaces the running binary in place, so the filename inside the zip
+          # must be RushGram.exe to keep Windows identity across updates.
           $inside = Join-Path $pkg 'RushGram.exe'
           if (-not (Test-Path $inside)) {
-            $old = Join-Path $pkg 'Telegram.exe'
-            if (Test-Path $old) { Move-Item -LiteralPath $old -Destination $inside -Force }
+            foreach ($oldName in @('Telegram.exe','OwpenGram.exe')) {
+              $old = Join-Path $pkg $oldName
+              if (Test-Path $old) { Move-Item -LiteralPath $old -Destination $inside -Force; break }
+            }
           }
           $pdb = Join-Path $pkg 'RushGram.pdb'
-          $oldPdb = Join-Path $pkg 'Telegram.pdb'
-          if (-not (Test-Path $pdb) -and (Test-Path $oldPdb)) {
-            Move-Item -LiteralPath $oldPdb -Destination $pdb -Force
+          if (-not (Test-Path $pdb)) {
+            foreach ($oldName in @('Telegram.pdb','OwpenGram.pdb')) {
+              $oldPdb = Join-Path $pkg $oldName
+              if (Test-Path $oldPdb) { Move-Item -LiteralPath $oldPdb -Destination $pdb -Force; break }
+            }
           }
           $zip = Join-Path $dist "RushGram-Portable-x64.zip"
           if (Test-Path $zip) { Remove-Item -Force $zip }
