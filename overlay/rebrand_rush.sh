@@ -25,26 +25,56 @@ echo "== windows resources"
 RC=Telegram/Resources/winrc/Telegram.rc
 if [ -f "$RC" ]; then
   sed -i 's|"OwpenGram Desktop"|"RushGram Desktop"|g; s|"OwpenGram"|"RushGram"|g' $RC
+  # RC may now reference ..\RushGram\art\icon256.ico (brand string replacement).
+  # Ensure that path exists even if upstream keeps resources under OwpenGram/.
+  python3 - <<'PY'
+from pathlib import Path
+rc = Path('Telegram/Resources/winrc/Telegram.rc')
+txt = rc.read_text(encoding='utf-8', errors='ignore')
+# If RC references RushGram art but folder is missing, create it from OwpenGram art.
+rg = Path('Telegram/Resources/RushGram/art')
+ow = Path('Telegram/Resources/OwpenGram/art')
+if 'RushGram' in txt and ow.exists():
+    rg.mkdir(parents=True, exist_ok=True)
+    for f in ow.iterdir():
+        dst = rg / f.name
+        if not dst.exists():
+            dst.write_bytes(f.read_bytes())
+# Also normalize any mixed slashes/names by replacing only the resource dir token in paths.
+txt2 = txt.replace('..\\\\OwpenGram\\\\art\\\\', '..\\\\RushGram\\\\art\\\\')
+if txt2 != txt:
+    rc.write_text(txt2, encoding='utf-8')
+    print('rc art path normalized to RushGram')
+else:
+    print('rc art path unchanged')
+PY
 fi
 if [ -f Telegram/Resources/winrc/Updater.rc ]; then
   sed -i 's|Telegram Desktop|RushGram|g' Telegram/Resources/winrc/Updater.rc
 fi
 
 echo "== icons"
+mkdir -p Telegram/Resources/RushGram/art
 for f in "$HERE"/art/*; do
   n=$(basename "$f")
-  if [ -f "Telegram/Resources/OwpenGram/art/$n" ]; then
-    cp "$f" "Telegram/Resources/OwpenGram/art/$n"
-  fi
-  # debug-варианты просто копией обычных: в CI debug не собирается
-  case "$n" in
-    *.png) cp "$f" "Telegram/Resources/OwpenGram/art/${n%.png}_debug.png" 2>/dev/null || true ;;
-  esac
+  # source tree may use OwpenGram or RushGram resource folder depending on base
+  for dst in Telegram/Resources/OwpenGram/art Telegram/Resources/RushGram/art; do
+    if [ -d "$dst" ]; then
+      cp "$f" "$dst/$n"
+      case "$n" in
+        *.png) cp "$f" "$dst/${n%.png}_debug.png" 2>/dev/null || true ;;
+      esac
+    fi
+  done
 done
-[ -f "$HERE/art/icon256.ico" ] && cp "$HERE/art/icon256.ico" Telegram/Resources/OwpenGram/art/icon256_debug.ico
-# форк ждёт logo с и без полей; свой логотип кладём в оба
-if [ -f "$HERE/art/logo_256.png" ]; then
-  cp "$HERE/art/logo_256.png" Telegram/Resources/OwpenGram/art/logo_256_no_margin.png
+for dst in Telegram/Resources/OwpenGram/art Telegram/Resources/RushGram/art; do
+  [ -f "$HERE/art/icon256.ico" ] && cp "$HERE/art/icon256.ico" "$dst/icon256_debug.ico" 2>/dev/null || true
+  [ -f "$HERE/art/logo_256.png" ] && cp "$HERE/art/logo_256.png" "$dst/logo_256_no_margin.png" 2>/dev/null || true
+done
+# RC was patched to use "..\\RushGram\\art\\..." (sed replaced OwpenGram->RushGram).
+# Ensure RushGram dir has all original files too, in case names differ.
+if [ -d Telegram/Resources/OwpenGram/art ] && [ -d Telegram/Resources/RushGram/art ]; then
+  cp -n Telegram/Resources/OwpenGram/art/* Telegram/Resources/RushGram/art/ 2>/dev/null || true
 fi
 
 echo "== server default: 31.77.156.11:2398"
