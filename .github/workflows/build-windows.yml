@@ -153,6 +153,11 @@ jobs:
           # wallet-engine клонируется внутри prepare, поэтому до старта prepare
           # его Cargo.toml ещё нет. Вставляем правку прямо в команды stage в
           # prepare.py: тогда пин чинится сразу после git apply, детерминированно.
+          #
+          # FFmpeg configure на свежем (без кэша) дереве third-party падает с
+          # "dav1d >= 1.0.0 not found using pkg-config", хотя статическая
+          # библиотека dav1d собрана для libavif. AV1-декодирование в Telegram
+          # необязательно, поэтому отключаем только эту проверку configure.
           python - <<'PY'
           import pathlib
           p = pathlib.Path('tdesktop/Telegram/build/prepare/prepare.py')
@@ -161,12 +166,26 @@ jobs:
           inject = ('    python -c "import pathlib; p=pathlib.Path(\'Cargo.toml\'); '
                     'p.write_text(p.read_text().replace(\'=1.0.229\',\'=1.0.230\'))"\n')
           if s.count(needle) == 1:
-              p.write_text(s.replace(needle, needle + inject), encoding='utf-8')
+              s = s.replace(needle, needle + inject)
               print('prepare.py: wallet-engine serde pin patched at clone time')
           else:
               print('WARN: prepare.py needle not found, relying on watcher')
+
+          ffmpeg_needle = '    bash ../patches/build_ffmpeg_win.sh\n'
+          ffmpeg_inject = (
+              '    python -c "import pathlib; p=pathlib.Path(\'../patches/build_ffmpeg_win.sh\'); '
+              's=p.read_text(); '
+              's=s.replace(\'--enable-libdav1d\',\'--disable-libdav1d\').replace('
+              '\'--enable-decoder=libdav1d\',\'--disable-decoder=libdav1d\'); '
+              'p.write_text(s)"\n')
+          if s.count(ffmpeg_needle) == 1 and 'disable-libdav1d' not in s:
+              s = s.replace(ffmpeg_needle, ffmpeg_inject + ffmpeg_needle)
+              print('prepare.py: ffmpeg dav1d pkg-config check disabled')
+          else:
+              print('WARN: ffmpeg inject skipped')
+          p.write_text(s, encoding='utf-8')
           PY
-          echo 'serde pin ready'
+          echo 'serde pin + ffmpeg dav1d workaround ready'
 
       - name: Prepare third-party libraries
         # Только cmd: Git Bash добавляет C:\Program Files\Git\usr\bin в начало
