@@ -107,13 +107,110 @@ open(p, "w", encoding="utf-8").write(src)
 print("host/port patched")
 PY
 
-echo "== updater: свой репозиторий и asset"
+echo "== updater: имя asset"
 U=Telegram/SourceFiles/owpengram/owpengram_updater.cpp
 sed -i 's|https://api.github.com/repos/owpengram/|https://api.github.com/repos/kegbii/|; s|"owpengram-desktop-client/releases/latest"|"rushgram-desktop/releases/latest"|' $U
 sed -i 's|return u"OwpenGram.exe"_q;|return u"RushGram.exe"_q;|; s|return InstalledByPackage() ? u"OwpenGram.deb"_q : u"OwpenGram"_q;|return InstalledByPackage() ? QString() : u"RushGram"_q;|' $U
-# теги релизов у нас v1, v1.1 -- учим апдейтер читать и их
-sed -i 's|"\^\[Oo\](|\"^[OoVv](|' $U
+# теги могут быть и v1, v1.1 — или начинать сразу с O
+sed -i 's|"^[Oo](|"^[OoVv](|' $U
 grep -n '\[OoVv\]' $U | head -2
+
+echo "== default server: auto-select RushGram, no server picker"
+python3 - <<'PY'
+from pathlib import Path
+
+p = Path('Telegram/SourceFiles/owpengram/owpengram_servers.cpp')
+s = p.read_text(encoding='utf-8')
+
+old = """void RestoreServerToConfig(
+		not_null<Main::Account*> account,
+		not_null<MTP::Config*> config) {
+	const auto selection = ReadSavedServerSelection(account);
+	if (!selection) {
+		// No saved server means server selection hasn't happened yet.
+		// If the config somehow has locked options (inherited from an owpengram
+		// fallback config), unlock it so the new account doesn't silently talk
+		// to owpengram before the user picks a server.
+		if (config->dcOptions().optionsLocked()) {
+			config->dcOptions().setOptionsLocked(false);
+		}
+		return;
+	}
+	const auto server = ServerFromStoredSelection(*selection);"""
+new = """void RestoreServerToConfig(
+		not_null<Main::Account*> account,
+		not_null<MTP::Config*> config) {
+	auto selection = ReadSavedServerSelection(account);
+	if (!selection) {
+		// RushGram: default to the built-in RushGram server (no server picker).
+		const auto official = OfficialServer();
+		account->local().writeOwpengramServer(official.id, official.host, official.port);
+		selection = Storage::OwpengramServerSelection{
+			official.id, official.host, official.port };
+	}
+	const auto server = ServerFromStoredSelection(*selection);"""
+if old not in s:
+    raise SystemExit('RestoreServerToConfig not found')
+s = s.replace(old, new)
+
+old2 = """void RestoreServerToAccount(not_null<Main::Account*> account) {
+	const auto selection = ReadSavedServerSelection(account);
+	if (!selection) {
+		// No saved server: ensure the live MTP instance isn't locked either.
+		auto &mtp = account->mtp();
+		MTP::details::SetServerTimeTrusted(&mtp, false);
+		if (mtp.dcOptions().optionsLocked()) {
+			mtp.dcOptions().setOptionsLocked(false);
+		}
+		return;
+	}
+	const auto server = ServerFromStoredSelection(*selection);"""
+new2 = """void RestoreServerToAccount(not_null<Main::Account*> account) {
+	auto selection = ReadSavedServerSelection(account);
+	if (!selection) {
+		const auto official = OfficialServer();
+		account->local().writeOwpengramServer(official.id, official.host, official.port);
+		selection = Storage::OwpengramServerSelection{
+			official.id, official.host, official.port };
+	}
+	const auto server = ServerFromStoredSelection(*selection);"""
+if old2 not in s:
+    raise SystemExit('RestoreServerToAccount not found')
+s = s.replace(old2, new2)
+
+s = s.replace(
+    "\tresult.name = tr::lng_owpengram_server_official_name(tr::now);",
+    "\tresult.name = u\"RushGram\"_q;",
+    1)
+s = s.replace(
+    "\tresult.description = tr::lng_owpengram_server_official_description(tr::now);",
+    "\tresult.description = u\"RushGram server\"_q;",
+    1)
+p.write_text(s, encoding='utf-8')
+print('owpengram_servers.cpp patched')
+
+p = Path('Telegram/SourceFiles/intro/intro_start.cpp')
+s = p.read_text(encoding='utf-8')
+s = s.replace(
+    '#include "intro/intro_server_select.h"\n#include "intro/intro_phone.h"',
+    '#include "intro/intro_qr.h"\n#include "intro/intro_phone.h"\n#include "owpengram/owpengram_servers.h"',
+    1)
+old = """void StartWidget::submit() {
+	account().destroyStaleAuthorizationKeys();
+	goNext<ServerSelectWidget>();
+}"""
+new = """void StartWidget::submit() {
+	account().destroyStaleAuthorizationKeys();
+	const auto server = Owpengram::OfficialServer();
+	Owpengram::ApplyServerToAccount(&account(), server);
+	Owpengram::RestoreServerToAccount(&account());
+	goNext<QrWidget>();
+}"""
+if old not in s:
+    raise SystemExit('StartWidget::submit not found')
+p.write_text(s.replace(old, new), encoding='utf-8')
+print('intro_start.cpp patched')
+PY
 
 echo "== домены -> $DOMAIN"
 # Только пользовательские строки и домены. Идентификаторы (namespace Owpengram,
@@ -124,21 +221,11 @@ import os, re, sys
 root, domain = sys.argv[1], sys.argv[2]
 
 DOMAINS = [
+    # Keep telegram.org / web.telegram.org / t.me / tdesktop.com intact:
+    # they are used for emoji/sticker assets, webviews, links, and update
+    # metadata compatibility. Replacing them breaks media/emoji loading.
     (r'nft\.fragment\.com',                  'nft.' + domain),
     (r'(?<![a-z0-9.-])fragment\.com',         domain),
-    (r'web\.telegram\.org',                  'web.' + domain),
-    (r'core\.telegram\.org',                 domain),
-    (r'td\.telegram\.org',                   domain),
-    (r'desktop\.telegram\.org',              domain),
-    (r'ads\.telegram\.org',                  domain),
-    (r'promote\.telegram\.org',              domain),
-    (r'bugs\.telegram\.org',                 domain),
-    (r'telegramdesktop\.github\.io',         domain),
-    (r'(?<![a-z0-9.-])telegram\.org',         domain),
-    (r'telegram\.me',                         domain),
-    (r'(?<![a-z0-9.-])t\.me',                 domain),
-    (r'(?<![:a-z0-9.-])tdesktop\.com',        domain),
-    (r'(?<![a-z0-9.-])telesrv\.net',          domain),
     (r'(?<![a-z0-9.-])owpengram\.org',        domain),
     (r'(?<![a-z0-9.-])owpg://',               'rushg://'),
 ]
