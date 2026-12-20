@@ -113,7 +113,7 @@ sed -i 's|https://api.github.com/repos/owpengram/|https://api.github.com/repos/k
 sed -i 's|return u"OwpenGram.exe"_q;|return u"RushGram.exe"_q;|; s|return InstalledByPackage() ? u"OwpenGram.deb"_q : u"OwpenGram"_q;|return InstalledByPackage() ? QString() : u"RushGram"_q;|' $U
 # теги могут быть и v1, v1.1 — или начинать сразу с O
 sed -i 's|"^[Oo](|"^[OoVv](|' $U
-grep -n '\[OoVv\]' $U | head -2
+grep -n '\[OoVv\]' $U | head -2 || true
 
 echo "== default server: auto-select RushGram, no server picker"
 python3 - <<'PY'
