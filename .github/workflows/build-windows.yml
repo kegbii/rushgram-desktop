@@ -173,18 +173,38 @@ jobs:
 
           ffmpeg_needle = '    bash ../patches/build_ffmpeg_win.sh\n'
           ffmpeg_inject = (
+              '    bash -lc "pacman -S --noconfirm --needed pkgconf" || echo pacman-pkgconf-warn\r\n'
+              '    if exist "%THIRDPARTY_DIR%/msys64/usr/bin/pkgconf.exe" if not exist "%THIRDPARTY_DIR%/msys64/usr/bin/pkg-config.exe" copy /Y "%THIRDPARTY_DIR%/msys64/usr/bin/pkgconf.exe" "%THIRDPARTY_DIR%/msys64/usr/bin/pkg-config.exe"\r\n'
+              '    if exist "%THIRDPARTY_DIR%/msys64/ucrt64/bin/pkgconf.exe" if not exist "%THIRDPARTY_DIR%/msys64/usr/bin/pkg-config.exe" copy /Y "%THIRDPARTY_DIR%/msys64/ucrt64/bin/pkgconf.exe" "%THIRDPARTY_DIR%/msys64/usr/bin/pkg-config.exe"\r\n'
+              '    python ../../../patch_ffmpeg_pkgconfig.py ../patches/build_ffmpeg_win.sh\r\n'
               '    setlocal EnableDelayedExpansion\r\n'
               '    set "SED=%THIRDPARTY_DIR%/msys64/usr/bin/sed.exe"\r\n'
               '    "!SED!" -i "s/--enable-libdav1d/--disable-libdav1d/g;s/--enable-decoder=libdav1d/--disable-decoder=libdav1d/g;s/--enable-libopenh264/--disable-libopenh264/g;s/--enable-encoder=libopenh264/--disable-encoder=libopenh264/g" ../patches/build_ffmpeg_win.sh\r\n'
               '    endlocal\r\n')
           if s.count(ffmpeg_needle) == 1 and 'disable-libdav1d' not in s:
               s = s.replace(ffmpeg_needle, ffmpeg_inject + ffmpeg_needle)
-              print('prepare.py: ffmpeg external pkg-config checks disabled')
+              print('prepare.py: ffmpeg pkg-config + external checks patched')
           else:
               print('WARN: ffmpeg inject skipped')
           p.write_text(s, encoding='utf-8')
           PY
-          echo 'serde pin + ffmpeg dav1d workaround ready'
+
+          cat > "$GITHUB_WORKSPACE/patch_ffmpeg_pkgconfig.py" <<'PY2'
+          from pathlib import Path
+          import sys
+
+          p = Path(sys.argv[1])
+          s = p.read_text(encoding='utf-8')
+          old = 'export PKG_CONFIG_PATH="$FullExecPath/../local/lib/pkgconfig:$PKG_CONFIG_PATH"\n'
+          new = ('export PKG_CONFIG_PATH="$(cygpath -m "$FullExecPath/../local/lib/pkgconfig"):'
+                 '$FullExecPath/../local/lib/pkgconfig:$PKG_CONFIG_PATH"\n')
+          if old in s:
+              p.write_text(s.replace(old, new), encoding='utf-8')
+              print('build_ffmpeg_win.sh: PKG_CONFIG_PATH normalized')
+          else:
+              print('WARN: PKG_CONFIG_PATH needle not found')
+          PY2
+          echo 'serde pin + ffmpeg pkg-config workaround ready'
 
       - name: Prepare third-party libraries
         # Только cmd: Git Bash добавляет C:\Program Files\Git\usr\bin в начало
