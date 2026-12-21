@@ -173,14 +173,13 @@ jobs:
 
           ffmpeg_needle = '    bash ../patches/build_ffmpeg_win.sh\n'
           ffmpeg_inject = (
-              '    python -c "import pathlib; p=pathlib.Path(\'../patches/build_ffmpeg_win.sh\'); '
-              's=p.read_text(); '
-              's=s.replace(\'--enable-libdav1d\',\'--disable-libdav1d\').replace('
-              '\'--enable-decoder=libdav1d\',\'--disable-decoder=libdav1d\'); '
-              'p.write_text(s)"\n')
+              '    setlocal EnableDelayedExpansion\r\n'
+              '    set "SED=%THIRDPARTY_DIR%/msys64/usr/bin/sed.exe"\r\n'
+              '    "!SED!" -i "s/--enable-libdav1d/--disable-libdav1d/g;s/--enable-decoder=libdav1d/--disable-decoder=libdav1d/g;s/--enable-libopenh264/--disable-libopenh264/g;s/--enable-encoder=libopenh264/--disable-encoder=libopenh264/g" ../patches/build_ffmpeg_win.sh\r\n'
+              '    endlocal\r\n')
           if s.count(ffmpeg_needle) == 1 and 'disable-libdav1d' not in s:
               s = s.replace(ffmpeg_needle, ffmpeg_inject + ffmpeg_needle)
-              print('prepare.py: ffmpeg dav1d pkg-config check disabled')
+              print('prepare.py: ffmpeg external pkg-config checks disabled')
           else:
               print('WARN: ffmpeg inject skipped')
           p.write_text(s, encoding='utf-8')
