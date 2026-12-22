@@ -112,8 +112,18 @@ U=Telegram/SourceFiles/owpengram/owpengram_updater.cpp
 sed -i 's|https://api.github.com/repos/owpengram/|https://api.github.com/repos/kegbii/|; s|"owpengram-desktop-client/releases/latest"|"rushgram-desktop/releases/latest"|' $U
 sed -i 's|return u"OwpenGram.exe"_q;|return u"RushGram.exe"_q;|; s|return InstalledByPackage() ? u"OwpenGram.deb"_q : u"OwpenGram"_q;|return InstalledByPackage() ? QString() : u"RushGram"_q;|' $U
 # теги могут быть и v1, v1.1 — или начинать сразу с O
-sed -i 's|"^[Oo](|"^[OoVv](|' $U
-grep -n '\[OoVv\]' $U | head -2 || true
+python3 - "$U" <<'PY'
+import sys
+from pathlib import Path
+p = Path(sys.argv[1])
+s = p.read_text(encoding='utf-8')
+old = '"^[Oo](\\\\d{1,6})'
+new = '"^[OoVv](\\\\d{1,6})'
+assert old in s, 'updater tag regex not found'
+p.write_text(s.replace(old, new, 1), encoding='utf-8')
+print('updater tag regex patched: [OoVv]')
+PY
+grep -n '\[OoVv\]' $U | head -2
 
 echo "== default server: auto-select RushGram, no server picker"
 python3 - <<'PY'
@@ -186,8 +196,18 @@ s = s.replace(
     "\tresult.description = tr::lng_owpengram_server_official_description(tr::now);",
     "\tresult.description = u\"RushGram server\"_q;",
     1)
+# RushGram server is DC 2 and all documents/photos carry dc_id=2. Making the
+# built-in server's main DC 2 avoids an unnecessary DC migration (and a second
+# auth key) for every media request, which previously left file loaders
+# unauthorized (AUTH_KEY_UNREGISTERED) and broke chat/gift media.
+old_dc = """\tresult.multiDc = false;
+\tresult.mainDcId = 1;"""
+new_dc = """\tresult.multiDc = false;
+\tresult.mainDcId = 2;"""
+assert old_dc in s, 'OfficialServer mainDcId not found'
+s = s.replace(old_dc, new_dc, 1)
 p.write_text(s, encoding='utf-8')
-print('owpengram_servers.cpp patched')
+print('owpengram_servers.cpp patched (mainDcId=2)')
 
 p = Path('Telegram/SourceFiles/intro/intro_start.cpp')
 s = p.read_text(encoding='utf-8')
