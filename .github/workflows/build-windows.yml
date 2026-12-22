@@ -176,9 +176,11 @@ jobs:
               '    bash -lc "pacman -S --noconfirm --needed pkgconf" || echo pacman-pkgconf-warn\r\n'
               '    if exist "%THIRDPARTY_DIR%/msys64/usr/bin/pkgconf.exe" if not exist "%THIRDPARTY_DIR%/msys64/usr/bin/pkg-config.exe" copy /Y "%THIRDPARTY_DIR%/msys64/usr/bin/pkgconf.exe" "%THIRDPARTY_DIR%/msys64/usr/bin/pkg-config.exe"\r\n'
               '    if exist "%THIRDPARTY_DIR%/msys64/ucrt64/bin/pkgconf.exe" if not exist "%THIRDPARTY_DIR%/msys64/usr/bin/pkg-config.exe" copy /Y "%THIRDPARTY_DIR%/msys64/ucrt64/bin/pkgconf.exe" "%THIRDPARTY_DIR%/msys64/usr/bin/pkg-config.exe"\r\n'
-              '    python ../../../patch_ffmpeg_pkgconfig.py ../patches/build_ffmpeg_win.sh\r\n')
+              '    python ../../../patch_ffmpeg_pkgconfig.py ../patches/build_ffmpeg_win.sh\r\n'
+              '    bash -c "export PKG_CONFIG_PATH=$(cygpath -m \\"$PWD/../local/lib/pkgconfig\\" 2>/dev/null || echo \\"$PWD/../local/lib/pkgconfig\\"):$PWD/../local/lib/pkgconfig:$PKG_CONFIG_PATH; echo PKG_CONFIG_PATH=$PKG_CONFIG_PATH; which pkg-config || true; pkg-config --modversion opus || true; pkg-config --modversion dav1d || true; pkg-config --modversion openh264 || true; bash ../patches/build_ffmpeg_win.sh"\r\n')
           if s.count(ffmpeg_needle) == 1 and 'patch_ffmpeg_pkgconfig.py ../patches/build_ffmpeg_win.sh' not in s:
-              s = s.replace(ffmpeg_needle, ffmpeg_inject + ffmpeg_needle)
+              # replace the single bash call with our injected block (includes the bash call)
+              s = s.replace(ffmpeg_needle, ffmpeg_inject, 1)
               print('prepare.py: ffmpeg pkg-config patched (dav1d/openh264 enabled)')
           else:
               print('WARN: ffmpeg inject skipped')
@@ -191,14 +193,35 @@ jobs:
 
           p = Path(sys.argv[1])
           s = p.read_text(encoding='utf-8')
+          orig = s
+
+          # Fix pkg-config path for msys bash + native pkgconf on Windows.
           old = 'export PKG_CONFIG_PATH="$FullExecPath/../local/lib/pkgconfig:$PKG_CONFIG_PATH"\n'
-          new = ('export PKG_CONFIG_PATH="$(cygpath -m "$FullExecPath/../local/lib/pkgconfig"):'
+          new = ('export PKG_CONFIG_PATH="$(cygpath -m "$FullExecPath/../local/lib/pkgconfig" 2>/dev/null || echo "$FullExecPath/../local/lib/pkgconfig"):'
                  '$FullExecPath/../local/lib/pkgconfig:$PKG_CONFIG_PATH"\n')
           if old in s:
-              p.write_text(s.replace(old, new), encoding='utf-8')
+              s = s.replace(old, new)
               print('build_ffmpeg_win.sh: PKG_CONFIG_PATH normalized')
           else:
               print('WARN: PKG_CONFIG_PATH needle not found')
+
+          # v4/v5 bug: cached build_ffmpeg_win.sh may have dav1d/openh264 disabled by a previous CI patch.
+          # Re-enable them so AV1/WebM/H264 media and gift animations decode.
+          repl = [
+              ('--disable-libdav1d', '--enable-libdav1d'),
+              ('--disable-decoder=libdav1d', '--enable-decoder=libdav1d'),
+              ('--disable-libopenh264', '--enable-libopenh264'),
+              ('--disable-encoder=libopenh264', '--enable-encoder=libopenh264'),
+          ]
+          for a, b in repl:
+              if a in s:
+                  s = s.replace(a, b)
+                  print('build_ffmpeg_win.sh: restored', b)
+
+          if s != orig:
+              p.write_text(s, encoding='utf-8')
+          else:
+              print('build_ffmpeg_win.sh: no changes needed')
           PY2
           echo 'serde pin + ffmpeg pkg-config workaround ready'
 
