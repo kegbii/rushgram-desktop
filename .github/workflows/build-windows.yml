@@ -176,14 +176,10 @@ jobs:
               '    bash -lc "pacman -S --noconfirm --needed pkgconf" || echo pacman-pkgconf-warn\r\n'
               '    if exist "%THIRDPARTY_DIR%/msys64/usr/bin/pkgconf.exe" if not exist "%THIRDPARTY_DIR%/msys64/usr/bin/pkg-config.exe" copy /Y "%THIRDPARTY_DIR%/msys64/usr/bin/pkgconf.exe" "%THIRDPARTY_DIR%/msys64/usr/bin/pkg-config.exe"\r\n'
               '    if exist "%THIRDPARTY_DIR%/msys64/ucrt64/bin/pkgconf.exe" if not exist "%THIRDPARTY_DIR%/msys64/usr/bin/pkg-config.exe" copy /Y "%THIRDPARTY_DIR%/msys64/ucrt64/bin/pkgconf.exe" "%THIRDPARTY_DIR%/msys64/usr/bin/pkg-config.exe"\r\n'
-              '    python ../../../patch_ffmpeg_pkgconfig.py ../patches/build_ffmpeg_win.sh\r\n'
-              '    setlocal EnableDelayedExpansion\r\n'
-              '    set "SED=%THIRDPARTY_DIR%/msys64/usr/bin/sed.exe"\r\n'
-              '    "!SED!" -i "s/--enable-libdav1d/--disable-libdav1d/g;s/--enable-decoder=libdav1d/--disable-decoder=libdav1d/g;s/--enable-libopenh264/--disable-libopenh264/g;s/--enable-encoder=libopenh264/--disable-encoder=libopenh264/g" ../patches/build_ffmpeg_win.sh\r\n'
-              '    endlocal\r\n')
-          if s.count(ffmpeg_needle) == 1 and 'disable-libdav1d' not in s:
+              '    python ../../../patch_ffmpeg_pkgconfig.py ../patches/build_ffmpeg_win.sh\r\n')
+          if s.count(ffmpeg_needle) == 1 and 'patch_ffmpeg_pkgconfig.py ../patches/build_ffmpeg_win.sh' not in s:
               s = s.replace(ffmpeg_needle, ffmpeg_inject + ffmpeg_needle)
-              print('prepare.py: ffmpeg pkg-config + external checks patched')
+              print('prepare.py: ffmpeg pkg-config patched (dav1d/openh264 enabled)')
           else:
               print('WARN: ffmpeg inject skipped')
           p.write_text(s, encoding='utf-8')
@@ -205,6 +201,27 @@ jobs:
               print('WARN: PKG_CONFIG_PATH needle not found')
           PY2
           echo 'serde pin + ffmpeg pkg-config workaround ready'
+
+      - name: Force rebuild ffmpeg only (media fix, keep other cached libs)
+        shell: bash
+        run: |
+          set -e
+          # v4 was built with ffmpeg configured without dav1d/openh264 (broken AV1/H264 media).
+          # Remove only ffmpeg so prepare rebuilds it; keep all other cached libs.
+          rm -rf "$GITHUB_WORKSPACE/Libraries/win64/ffmpeg"
+          rm -f "$GITHUB_WORKSPACE/Libraries/win64/local/lib"/libavcodec.a \
+                "$GITHUB_WORKSPACE/Libraries/win64/local/lib"/libavfilter.a \
+                "$GITHUB_WORKSPACE/Libraries/win64/local/lib"/libavformat.a \
+                "$GITHUB_WORKSPACE/Libraries/win64/local/lib"/libavutil.a \
+                "$GITHUB_WORKSPACE/Libraries/win64/local/lib"/libswresample.a \
+                "$GITHUB_WORKSPACE/Libraries/win64/local/lib"/libswscale.a \
+                "$GITHUB_WORKSPACE/Libraries/win64/local/lib"/pkgconfig/libavcodec.pc \
+                "$GITHUB_WORKSPACE/Libraries/win64/local/lib"/pkgconfig/libavfilter.pc \
+                "$GITHUB_WORKSPACE/Libraries/win64/local/lib"/pkgconfig/libavformat.pc \
+                "$GITHUB_WORKSPACE/Libraries/win64/local/lib"/pkgconfig/libavutil.pc \
+                "$GITHUB_WORKSPACE/Libraries/win64/local/lib"/pkgconfig/libswresample.pc \
+                "$GITHUB_WORKSPACE/Libraries/win64/local/lib"/pkgconfig/libswscale.pc
+          echo "ffmpeg cache cleared (other libs kept)"
 
       - name: Prepare third-party libraries
         # Только cmd: Git Bash добавляет C:\Program Files\Git\usr\bin в начало
@@ -240,6 +257,13 @@ jobs:
           key: ${{ runner.os }}-${{ env.UPSTREAM_REF }}-out-v5
           restore-keys: |
             ${{ runner.os }}-${{ env.UPSTREAM_REF }}-out-
+
+      - name: Clear Release for ffmpeg relink
+        shell: bash
+        run: |
+          # ensure new ffmpeg libs are linked in (out cache may restore old Release)
+          rm -rf "$GITHUB_WORKSPACE/tdesktop/out/Release"
+          echo "Release cleared for relink"
 
       - name: Configure pagefile
         uses: al-cheb/configure-pagefile-action@v1.4
