@@ -1,33 +1,33 @@
-name: Build RushGram (Windows x64)
+﻿name: Build RushGram (Windows x64)
 
-# Собирает RushGram из форка owpengram-desktop-client (MTProto layer 233 --
-# ровно тот, что понимает сервер RushGram; вход по e-mail через +888 и
-# встроенный апдейтер с кнопкой «Обновить» уже есть в базе).
+# РЎРѕР±РёСЂР°РµС‚ RushGram РёР· С„РѕСЂРєР° owpengram-desktop-client (MTProto layer 233 --
+# СЂРѕРІРЅРѕ С‚РѕС‚, С‡С‚Рѕ РїРѕРЅРёРјР°РµС‚ СЃРµСЂРІРµСЂ RushGram; РІС…РѕРґ РїРѕ e-mail С‡РµСЂРµР· +888 Рё
+# РІСЃС‚СЂРѕРµРЅРЅС‹Р№ Р°РїРґРµР№С‚РµСЂ СЃ РєРЅРѕРїРєРѕР№ В«РћР±РЅРѕРІРёС‚СЊВ» СѓР¶Рµ РµСЃС‚СЊ РІ Р±Р°Р·Рµ).
 #
-# Почему не чистый tdesktop: v7.5.3 = layer 237, сервер отвечает
-# INPUT_REQUEST_INVALID на первый же invokeWithLayer, QR и коды не работают.
+# РџРѕС‡РµРјСѓ РЅРµ С‡РёСЃС‚С‹Р№ tdesktop: v7.5.3 = layer 237, СЃРµСЂРІРµСЂ РѕС‚РІРµС‡Р°РµС‚
+# INPUT_REQUEST_INVALID РЅР° РїРµСЂРІС‹Р№ Р¶Рµ invokeWithLayer, QR Рё РєРѕРґС‹ РЅРµ СЂР°Р±РѕС‚Р°СЋС‚.
 #
-# Важно: библиотеки ThirdParty/Libraries и каталог out берутся из кэша и
-# НЕ пересобираются с нуля. Раньше watcher правил все Cargo.lock на лету,
-# из-за чего менялись ключи кэша prepare и Qt/ffmpeg пересобирались по 2 часа.
+# Р’Р°Р¶РЅРѕ: Р±РёР±Р»РёРѕС‚РµРєРё ThirdParty/Libraries Рё РєР°С‚Р°Р»РѕРі out Р±РµСЂСѓС‚СЃСЏ РёР· РєСЌС€Р° Рё
+# РќР• РїРµСЂРµСЃРѕР±РёСЂР°СЋС‚СЃСЏ СЃ РЅСѓР»СЏ. Р Р°РЅСЊС€Рµ watcher РїСЂР°РІРёР» РІСЃРµ Cargo.lock РЅР° Р»РµС‚Сѓ,
+# РёР·-Р·Р° С‡РµРіРѕ РјРµРЅСЏР»РёСЃСЊ РєР»СЋС‡Рё РєСЌС€Р° prepare Рё Qt/ffmpeg РїРµСЂРµСЃРѕР±РёСЂР°Р»РёСЃСЊ РїРѕ 2 С‡Р°СЃР°.
 on:
   workflow_dispatch:
     inputs:
       ref:
-        description: 'Ветка/тег форка owpengram-desktop-client'
+        description: 'Р’РµС‚РєР°/С‚РµРі С„РѕСЂРєР° owpengram-desktop-client'
         required: false
         default: 'O10.1'
       build_number:
-        description: 'Номер релиза RushGram (для автообновления, напр. 1 или 1.1)'
+        description: 'РќРѕРјРµСЂ СЂРµР»РёР·Р° RushGram (РґР»СЏ Р°РІС‚РѕРѕР±РЅРѕРІР»РµРЅРёСЏ, РЅР°РїСЂ. 1 РёР»Рё 1.1)'
         required: false
         default: '1'
-  # Раньше здесь был push тегов v*. Создание релиза v2 через API создаёт тег
-  # и запускало ещё одну двухчасовую сборку. Релиз публикуется шагом ниже.
+  # Р Р°РЅСЊС€Рµ Р·РґРµСЃСЊ Р±С‹Р» push С‚РµРіРѕРІ v*. РЎРѕР·РґР°РЅРёРµ СЂРµР»РёР·Р° v2 С‡РµСЂРµР· API СЃРѕР·РґР°С‘С‚ С‚РµРі
+  # Рё Р·Р°РїСѓСЃРєР°Р»Рѕ РµС‰С‘ РѕРґРЅСѓ РґРІСѓС…С‡Р°СЃРѕРІСѓСЋ СЃР±РѕСЂРєСѓ. Р РµР»РёР· РїСѓР±Р»РёРєСѓРµС‚СЃСЏ С€Р°РіРѕРј РЅРёР¶Рµ.
 
 env:
   UPSTREAM: https://github.com/owpengram/owpengram-desktop-client.git
   UPSTREAM_REF: ${{ github.event.inputs.ref || 'O10.1' }}
-  RUSH_BUILD: ${{ github.event.inputs.build_number || '1' }}
+  RUSH_BUILD: ${{ github.event.inputs.build_number || '8.1' }}
   RUSH_DOMAIN: rushgramser.xyz
   SERVER_HOST: 31.77.156.11
   SERVER_PORT: '2398'
@@ -108,11 +108,11 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-${{ env.UPSTREAM_REF }}-libs-
 
-      # prepare/win.bat пишет ThirdParty и Libraries в BuildPath -- родителя репозитория.
+      # prepare/win.bat РїРёС€РµС‚ ThirdParty Рё Libraries РІ BuildPath -- СЂРѕРґРёС‚РµР»СЏ СЂРµРїРѕР·РёС‚РѕСЂРёСЏ.
 
-      # ffmpeg'шный configure ищет pkg-config в PATH msys64, а в базовой установке
-      # его нет (есть только в пакете pkgconf). Восстановленный из кэша msys64 уже
-      # есть -- ставим заранее, чтобы prepare не падал вовсе.
+      # ffmpeg'С€РЅС‹Р№ configure РёС‰РµС‚ pkg-config РІ PATH msys64, Р° РІ Р±Р°Р·РѕРІРѕР№ СѓСЃС‚Р°РЅРѕРІРєРµ
+      # РµРіРѕ РЅРµС‚ (РµСЃС‚СЊ С‚РѕР»СЊРєРѕ РІ РїР°РєРµС‚Рµ pkgconf). Р’РѕСЃСЃС‚Р°РЅРѕРІР»РµРЅРЅС‹Р№ РёР· РєСЌС€Р° msys64 СѓР¶Рµ
+      # РµСЃС‚СЊ -- СЃС‚Р°РІРёРј Р·Р°СЂР°РЅРµРµ, С‡С‚РѕР±С‹ prepare РЅРµ РїР°РґР°Р» РІРѕРІСЃРµ.
       - name: Ensure pkg-config in msys64
         continue-on-error: true
         shell: cmd
@@ -128,11 +128,11 @@ jobs:
           if exist "%MSYS%\usr\bin\pkg-config.exe" (echo usr pkg-config: yes) else (echo usr pkg-config: no)
           if exist "%MSYS%\ucrt64\bin\pkg-config.exe" (echo ucrt pkg-config: yes) else (echo ucrt pkg-config: no)
 
-      # Единственная правка, которая нужна Surface: upstream wallet-engine
-      # пишет serde = "=1.0.229" -- версия отозвана (yanked) на crates.io, и
-      # `cargo add --path ..\wallet-engine` падает. Меняем только этот пин в
-      # патче/манифестах. Cargo.lock НЕ трогаем -- иначе меняются control-суммы
-      # и ключи кэша prepare, из-за чего Qt/ffmpeg пересобирались по 2 часа.
+      # Р•РґРёРЅСЃС‚РІРµРЅРЅР°СЏ РїСЂР°РІРєР°, РєРѕС‚РѕСЂР°СЏ РЅСѓР¶РЅР° Surface: upstream wallet-engine
+      # РїРёС€РµС‚ serde = "=1.0.229" -- РІРµСЂСЃРёСЏ РѕС‚РѕР·РІР°РЅР° (yanked) РЅР° crates.io, Рё
+      # `cargo add --path ..\wallet-engine` РїР°РґР°РµС‚. РњРµРЅСЏРµРј С‚РѕР»СЊРєРѕ СЌС‚РѕС‚ РїРёРЅ РІ
+      # РїР°С‚С‡Рµ/РјР°РЅРёС„РµСЃС‚Р°С…. Cargo.lock РќР• С‚СЂРѕРіР°РµРј -- РёРЅР°С‡Рµ РјРµРЅСЏСЋС‚СЃСЏ control-СЃСѓРјРјС‹
+      # Рё РєР»СЋС‡Рё РєСЌС€Р° prepare, РёР·-Р·Р° С‡РµРіРѕ Qt/ffmpeg РїРµСЂРµСЃРѕР±РёСЂР°Р»РёСЃСЊ РїРѕ 2 С‡Р°СЃР°.
       - name: Fix yanked serde pin (keep cached libraries)
         shell: bash
         run: |
@@ -143,21 +143,21 @@ jobs:
               echo "serde pin fixed: $1"
             fi
           }
-          # Патч приходит из desktop-app/patches при первом prepare и лежит в кэше.
+          # РџР°С‚С‡ РїСЂРёС…РѕРґРёС‚ РёР· desktop-app/patches РїСЂРё РїРµСЂРІРѕРј prepare Рё Р»РµР¶РёС‚ РІ РєСЌС€Рµ.
           for d in "$GITHUB_WORKSPACE/Libraries" "$GITHUB_WORKSPACE/tdesktop"; do
             [ -d "$d" ] && find "$d" -type f -name 'wallet-engine.patch' -exec sed -i 's/1\.0\.229/1.0.230/g' {} + 2>/dev/null || true
           done
           fix "$GITHUB_WORKSPACE/Libraries/win64/wallet-engine/Cargo.toml"
           fix "$GITHUB_WORKSPACE/Libraries/win64/tlottie/Cargo.toml"
 
-          # wallet-engine клонируется внутри prepare, поэтому до старта prepare
-          # его Cargo.toml ещё нет. Вставляем правку прямо в команды stage в
-          # prepare.py: тогда пин чинится сразу после git apply, детерминированно.
+          # wallet-engine РєР»РѕРЅРёСЂСѓРµС‚СЃСЏ РІРЅСѓС‚СЂРё prepare, РїРѕСЌС‚РѕРјСѓ РґРѕ СЃС‚Р°СЂС‚Р° prepare
+          # РµРіРѕ Cargo.toml РµС‰С‘ РЅРµС‚. Р’СЃС‚Р°РІР»СЏРµРј РїСЂР°РІРєСѓ РїСЂСЏРјРѕ РІ РєРѕРјР°РЅРґС‹ stage РІ
+          # prepare.py: С‚РѕРіРґР° РїРёРЅ С‡РёРЅРёС‚СЃСЏ СЃСЂР°Р·Сѓ РїРѕСЃР»Рµ git apply, РґРµС‚РµСЂРјРёРЅРёСЂРѕРІР°РЅРЅРѕ.
           #
-          # FFmpeg configure на свежем (без кэша) дереве third-party падает с
-          # "dav1d >= 1.0.0 not found using pkg-config", хотя статическая
-          # библиотека dav1d собрана для libavif. AV1-декодирование в Telegram
-          # необязательно, поэтому отключаем только эту проверку configure.
+          # FFmpeg configure РЅР° СЃРІРµР¶РµРј (Р±РµР· РєСЌС€Р°) РґРµСЂРµРІРµ third-party РїР°РґР°РµС‚ СЃ
+          # "dav1d >= 1.0.0 not found using pkg-config", С…РѕС‚СЏ СЃС‚Р°С‚РёС‡РµСЃРєР°СЏ
+          # Р±РёР±Р»РёРѕС‚РµРєР° dav1d СЃРѕР±СЂР°РЅР° РґР»СЏ libavif. AV1-РґРµРєРѕРґРёСЂРѕРІР°РЅРёРµ РІ Telegram
+          # РЅРµРѕР±СЏР·Р°С‚РµР»СЊРЅРѕ, РїРѕСЌС‚РѕРјСѓ РѕС‚РєР»СЋС‡Р°РµРј С‚РѕР»СЊРєРѕ СЌС‚Сѓ РїСЂРѕРІРµСЂРєСѓ configure.
           python - <<'PY'
           import pathlib
           p = pathlib.Path('tdesktop/Telegram/build/prepare/prepare.py')
@@ -269,8 +269,8 @@ jobs:
           echo "ffmpeg cache cleared (other libs kept)"
 
       - name: Prepare third-party libraries
-        # Только cmd: Git Bash добавляет C:\Program Files\Git\usr\bin в начало
-        # PATH, и cargo берёт Unix-утилиту link.exe вместо MSVC-линкера:
+        # РўРѕР»СЊРєРѕ cmd: Git Bash РґРѕР±Р°РІР»СЏРµС‚ C:\Program Files\Git\usr\bin РІ РЅР°С‡Р°Р»Рѕ
+        # PATH, Рё cargo Р±РµСЂС‘С‚ Unix-СѓС‚РёР»РёС‚Сѓ link.exe РІРјРµСЃС‚Рѕ MSVC-Р»РёРЅРєРµСЂР°:
         # "error: linking with `link.exe` failed" / "/usr/bin/link: extra operand".
         shell: cmd
         env:
@@ -282,9 +282,9 @@ jobs:
           where link
           tdesktop\Telegram\build\prepare\win.bat silent
 
-      # Кэш библиотек сохраняем сразу после prepare: к этому моменту они
-      # гарантированно полные. continue-on-error -- повторная запись того же
-      # ключа (при тёплом кэше) не должна ронять сборку.
+      # РљСЌС€ Р±РёР±Р»РёРѕС‚РµРє СЃРѕС…СЂР°РЅСЏРµРј СЃСЂР°Р·Сѓ РїРѕСЃР»Рµ prepare: Рє СЌС‚РѕРјСѓ РјРѕРјРµРЅС‚Сѓ РѕРЅРё
+      # РіР°СЂР°РЅС‚РёСЂРѕРІР°РЅРЅРѕ РїРѕР»РЅС‹Рµ. continue-on-error -- РїРѕРІС‚РѕСЂРЅР°СЏ Р·Р°РїРёСЃСЊ С‚РѕРіРѕ Р¶Рµ
+      # РєР»СЋС‡Р° (РїСЂРё С‚С‘РїР»РѕРј РєСЌС€Рµ) РЅРµ РґРѕР»Р¶РЅР° СЂРѕРЅСЏС‚СЊ СЃР±РѕСЂРєСѓ.
       - name: Save ThirdParty and Libraries cache
         if: success()
         continue-on-error: true
@@ -303,12 +303,6 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-${{ env.UPSTREAM_REF }}-out-
 
-      - name: Clear Release for ffmpeg relink
-        shell: bash
-        run: |
-          # ensure new ffmpeg libs are linked in (out cache may restore old Release)
-          rm -rf "$GITHUB_WORKSPACE/tdesktop/out/Release"
-          echo "Release cleared for relink"
 
       - name: Configure pagefile
         uses: al-cheb/configure-pagefile-action@v1.4
@@ -317,9 +311,9 @@ jobs:
           maximum-size: 16GB
           disk-root: "C:"
 
-      # DESKTOP_APP_DISABLE_AUTOUPDATE=OFF -- обязательное условие для кнопки
-      # «Обновить»: именно этот флаг компилирует апдейтер, без него
-      # UpdaterDisabled() гасит и проверку, и строку в настройках.
+      # DESKTOP_APP_DISABLE_AUTOUPDATE=OFF -- РѕР±СЏР·Р°С‚РµР»СЊРЅРѕРµ СѓСЃР»РѕРІРёРµ РґР»СЏ РєРЅРѕРїРєРё
+      # В«РћР±РЅРѕРІРёС‚СЊВ»: РёРјРµРЅРЅРѕ СЌС‚РѕС‚ С„Р»Р°Рі РєРѕРјРїРёР»РёСЂСѓРµС‚ Р°РїРґРµР№С‚РµСЂ, Р±РµР· РЅРµРіРѕ
+      # UpdaterDisabled() РіР°СЃРёС‚ Рё РїСЂРѕРІРµСЂРєСѓ, Рё СЃС‚СЂРѕРєСѓ РІ РЅР°СЃС‚СЂРѕР№РєР°С….
       - name: Configure
         shell: cmd
         working-directory: ${{ github.workspace }}\tdesktop\Telegram
@@ -395,6 +389,31 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      - name: Upload exe to docs.rushgramser.xyz
+        if: always()
+        shell: pwsh
+        env:
+          RUSH_DOCS_HOST: ${{ secrets.RUSH_DOCS_HOST }}
+          RUSH_DOCS_USER: ${{ secrets.RUSH_DOCS_USER }}
+          RUSH_DOCS_PASS: ${{ secrets.RUSH_DOCS_PASS }}
+        run: |
+          $exe = "$env:GITHUB_WORKSPACE\tdesktop\out\Release\RushGram.exe"
+          if (!(Test-Path $exe)) { Write-Host "No exe to upload"; exit 0 }
+          if ([string]::IsNullOrWhiteSpace($env:RUSH_DOCS_HOST) -or [string]::IsNullOrWhiteSpace($env:RUSH_DOCS_USER) -or [string]::IsNullOrWhiteSpace($env:RUSH_DOCS_PASS)) {
+            Write-Host "RUSH_DOCS_* secrets not set, skipping docs upload (release asset is still published)"; exit 0
+          }
+          python -m pip install --quiet paramiko
+          @"
+          import os, paramiko
+          host=os.environ['RUSH_DOCS_HOST']; user=os.environ['RUSH_DOCS_USER']; pw=os.environ['RUSH_DOCS_PASS']
+          exe=os.environ['GITHUB_WORKSPACE']+r'\tdesktop\out\Release\RushGram.exe'
+          c=paramiko.SSHClient(); c.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+          c.connect(host, username=user, password=pw, timeout=30)
+          sftp=c.open_sftp(); sftp.put(exe,'/var/www/rushgram-docs/RushGram.exe'); sftp.close(); c.close()
+          print('Uploaded RushGram.exe to docs.rushgramser.xyz')
+          "@ | Set-Content "$env:TEMP\upload_docs.py" -Encoding utf8
+          python "$env:TEMP\upload_docs.py"
+
       - name: Attach to release
         if: github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
@@ -415,3 +434,4 @@ jobs:
         with:
           path: tdesktop/out
           key: ${{ runner.os }}-${{ env.UPSTREAM_REF }}-out-v5
+
