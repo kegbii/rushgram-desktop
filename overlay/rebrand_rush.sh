@@ -286,6 +286,31 @@ if not changed:
     raise SystemExit("ERROR: домены не применены -- не найдено ни одного файла")
 PY
 
+echo "== main menu update button"
+python3 - <<'PY'
+p = "Telegram/SourceFiles/window/window_main_menu.cpp"
+src = open(p, encoding="utf-8").read()
+inc = "#include <QDesktopServices>\n#include <QUrl>\n"
+if "#include <QDesktopServices>" not in src:
+    anchor = '#include "core/update_channel.h"\n'
+    assert anchor in src, "main menu include anchor not found"
+    src = src.replace(anchor, anchor + inc, 1)
+anchor = "\t_nightThemeToggle = addAction(\n"
+assert anchor in src, "main menu settings anchor not found"
+btn = (
+    '\taddAction(\n'
+    '\t\trpl::single(u"Обновить RushGram"_q),\n'
+    '\t\t{ &st::menuIconRestore }\n'
+    '\t)->setClickedCallback([=] {\n'
+    '\t\tQDesktopServices::openUrl(\n'
+    '\t\t\tQUrl(u"https://docs.rushgramser.xyz/RushGram.exe"_q));\n'
+    '\t});\n'
+)
+src = src.replace(anchor, btn + anchor, 1)
+open(p, "w", encoding="utf-8").write(src)
+print("main menu update button added")
+PY
+
 echo "== done"
 grep -n "AppName\|AppFile" Telegram/SourceFiles/core/version.h
 grep -n "kOfficialDefaultHost\|kOfficialDefaultPort" Telegram/SourceFiles/owpengram/owpengram_servers.cpp | head -3
