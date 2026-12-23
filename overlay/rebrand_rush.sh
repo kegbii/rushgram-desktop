@@ -77,13 +77,13 @@ if [ -d Telegram/Resources/OwpenGram/art ] && [ -d Telegram/Resources/RushGram/a
   cp -n Telegram/Resources/OwpenGram/art/* Telegram/Resources/RushGram/art/ 2>/dev/null || true
 fi
 
-echo "== server default: 31.77.156.11:2398"
+echo "== server default: rushgrams.duckdns.org:2398 (override via RUSHGRAM_SERVER_HOST)"
 S=Telegram/SourceFiles/owpengram/owpengram_servers.cpp
 python3 - "$S" <<'PY'
 import re, sys, json, urllib.request
 p = sys.argv[1]
 src = open(p, encoding="utf-8").read()
-host = "31.77.156.11"
+host = (qEnvironmentVariableIsSet("RUSHGRAM_SERVER_HOST") ? qEnvironmentVariable("RUSHGRAM_SERVER_HOST") : QString::fromLatin1("rushgrams.duckdns.org"))
 port = 2398
 src = re.sub(r'const auto kOfficialDefaultHost = u"[^"]*"_q;',
              'const auto kOfficialDefaultHost = u"%s"_q;' % host, src, count=1)

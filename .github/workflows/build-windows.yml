@@ -29,7 +29,7 @@ env:
   UPSTREAM_REF: ${{ github.event.inputs.ref || 'O10.1' }}
   RUSH_BUILD: ${{ github.event.inputs.build_number || '8.1' }}
   RUSH_DOMAIN: rushgramser.xyz
-  SERVER_HOST: 31.77.156.11
+  SERVER_HOST: rushgrams.duckdns.org
   SERVER_PORT: '2398'
 
 permissions:
